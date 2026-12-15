@@ -260,8 +260,8 @@ async function acerca(box) {
   const phases = [
     ['1', 'Diseño, arquitectura, cuentas, iglesias, roles y permisos', 'Listo'],
     ['2', 'Biblioteca: canciones, arreglos, archivos y buscador', 'Listo'],
-    ['3', 'Music Stand: lector PDF, anotaciones, pedales Bluetooth', 'Siguiente'],
-    ['4', 'Editor de letras y acordes, transposición, cifrado latino y numérico', ''],
+    ['3', 'Music Stand: lector PDF, anotaciones, pedales Bluetooth', 'Listo'],
+    ['4', 'Editor de letras y acordes, transposición, cifrado latino y numérico', 'Siguiente'],
     ['5', 'Reproductor de ensayo, metrónomo, afinador, loop A-B', ''],
     ['6', 'Calendario, servicios, repertorios y equipos', ''],
     ['7', 'Sincronización en vivo y modo escenario', ''],

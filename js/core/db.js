@@ -4,7 +4,7 @@
 // se sincronizan con PostgreSQL. Cada store refleja una tabla del esquema SQL.
 
 export const DB_NAME = 'music-atril';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2; // v2: atril (standDocs, annotations)
 
 const SCHEMA = {
   users: { keyPath: 'id', indexes: [['email', 'email', { unique: true }]] },
@@ -21,6 +21,8 @@ const SCHEMA = {
   files: { keyPath: 'id', indexes: [['songId', 'songId'], ['churchId', 'churchId']] },
   activity: { keyPath: 'id', indexes: [['churchId', 'churchId']] },
   notifications: { keyPath: 'id', indexes: [['userId', 'userId']] },
+  standDocs: { keyPath: 'id', indexes: [['churchId', 'churchId'], ['fileId', 'fileId']] },
+  annotations: { keyPath: 'id', indexes: [['docId', 'docId']] },
 };
 
 export const STORES = Object.keys(SCHEMA);

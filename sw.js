@@ -1,6 +1,6 @@
 // Service worker: guarda la app completa para que funcione sin conexión.
 // Sube CACHE en cada cambio para que los dispositivos reciban la nueva versión.
-const CACHE = 'music-atril-v1';
+const CACHE = 'music-atril-v2';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
@@ -8,8 +8,11 @@ const SHELL = [
   'js/core/permissions.js', 'js/core/tenancy.js', 'js/library/songs.js', 'js/library/files.js',
   'js/ui/dom.js', 'js/ui/icons.js', 'js/ui/brand.js',
   'js/views/auth.js', 'js/views/welcome.js', 'js/views/home.js', 'js/views/library.js',
-  'js/views/song.js', 'js/views/team.js', 'js/views/settings.js',
+  'js/views/song.js', 'js/views/team.js', 'js/views/settings.js', 'js/views/stand.js',
+  'js/stand/docs.js', 'js/stand/annotations.js', 'js/stand/ink.js', 'js/stand/render.js',
+  'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs',
 ];
+// Las fuentes, cmaps y wasm de PDF.js se guardan en caché la primera vez que se usan.
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

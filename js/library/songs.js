@@ -8,6 +8,7 @@ import { emit } from '../core/events.js';
 import { LEVEL, assertCan } from '../core/permissions.js';
 import { log, notifyChurch } from '../core/activity.js';
 import { validateFile } from './files.js';
+import { purgeForFiles } from '../stand/docs.js';
 
 export class LibraryError extends Error {
   constructor(msg) {
@@ -191,6 +192,7 @@ export async function deleteSong(ctx, id) {
     arrs.forEach((a) => x.del('arrangements', a.id));
     files.forEach((f) => x.del('files', f.id));
   });
+  await purgeForFiles(files.map((f) => f.id));
   await log(ctx, 'delete', 'song', id, song.title);
   emit('library');
 }
@@ -289,6 +291,7 @@ export async function deleteArrangement(ctx, id) {
     x.del('arrangements', id);
     files.forEach((f) => x.del('files', f.id));
   });
+  await purgeForFiles(files.map((f) => f.id));
   await log(ctx, 'delete', 'arrangement', id, arr.name);
   emit('library');
 }
@@ -333,6 +336,7 @@ export async function deleteFile(ctx, id) {
   assertCan(ctx, 'library', LEVEL.edit);
   const f = inChurch(ctx, await db.get('files', id), 'Archivo no encontrado.');
   await db.del('files', id);
+  await purgeForFiles([id]);
   await log(ctx, 'delete', 'file', id, f.name);
   emit('library');
 }

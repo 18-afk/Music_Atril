@@ -1,0 +1,3 @@
+pdfjs/  PDF.js 6.5.438 (Mozilla Foundation) — Apache License 2.0, ver pdfjs/LICENSE.
+        Incluye cmaps, standard_fonts (Foxit/Liberation), wasm (OpenJPEG, JBIG2, QCMS, QuickJS) con sus licencias en pdfjs/wasm/ y pdfjs/standard_fonts/.
+js/ui/icons.js  Íconos de Lucide — ISC License.

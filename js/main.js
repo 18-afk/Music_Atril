@@ -14,6 +14,7 @@ import { libraryView } from './views/library.js';
 import { songView, songFormView } from './views/song.js';
 import { teamView } from './views/team.js';
 import { settingsView } from './views/settings.js';
+import { standListView, standView, closeStand } from './views/stand.js';
 
 const root = document.getElementById('root');
 export const app = { user: null, ctx: null };
@@ -21,6 +22,7 @@ export const app = { user: null, ctx: null };
 const NAV = [
   { path: '/', label: 'Inicio', icon: 'house' },
   { path: '/biblioteca', label: 'Biblioteca', icon: 'library-big', module: 'library' },
+  { path: '/atril', label: 'Music Stand', icon: 'book-open', module: 'stand', short: 'Atril' },
   { path: '/equipo', label: 'Equipo', icon: 'users', module: 'teams' },
   { path: '/ajustes', label: 'Configuración', icon: 'settings' },
 ];
@@ -32,6 +34,8 @@ const ROUTES = [
   [/^\/cancion\/([\w-]+)\/editar$/, songFormView, 'Editar canción'],
   [/^\/cancion\/([\w-]+)$/, songView, 'Canción'],
   [/^\/equipo$/, teamView, 'Equipo'],
+  [/^\/atril$/, standListView, 'Music Stand'],
+  [/^\/atril\/([\w:%-]+)$/, standView, 'Atril', { bare: true }],
   [/^\/ajustes(?:\/(\w+))?$/, settingsView, 'Configuración'],
 ];
 
@@ -70,14 +74,26 @@ export async function render() {
     app.ctx = ctx;
     if (!app.ctx) return welcomeView(root);
 
-    const match = ROUTES.map(([re, view, title]) => [path.match(re), view, title]).find(([m]) => m);
+    const [pathOnly, query = ''] = path.split('?');
+    const match = ROUTES.map(([re, view, title, opts]) => [pathOnly.match(re), view, title, opts || {}]).find(([m]) => m);
     if (!match) return go('/');
-    const [m, view, title] = match;
-    if (!(await shell(title, path, seq))) return;
+    const [m, view, title, opts] = match;
+    if (opts.bare) {
+      document.title = `${title} · Music Atril`;
+      return view(root, [...m.slice(1), query], app);
+    }
+    leaveBare();
+    if (!(await shell(title, pathOnly, seq))) return;
     await view($('#view'), m.slice(1), app);
   } catch (e) {
     showError(e);
   }
+}
+
+// Al salir del atril (vista a pantalla completa) se libera su memoria.
+function leaveBare() {
+  document.title = 'Music Atril';
+  closeStand();
 }
 
 async function shell(title, path, seq) {
@@ -115,7 +131,7 @@ async function shell(title, path, seq) {
         <div id="view" class="page"></div>
       </div>
       <nav class="tabbar">
-        ${items.map((n) => html`<a href="#${n.path}" class="${active(n) ? 'on' : ''}">${ic(n.icon, 22)}<span>${n.label === 'Configuración' ? 'Ajustes' : n.label}</span></a>`)}
+        ${items.map((n) => html`<a href="#${n.path}" class="${active(n) ? 'on' : ''}">${ic(n.icon, 22)}<span>${n.short || (n.label === 'Configuración' ? 'Ajustes' : n.label)}</span></a>`)}
       </nav>
     </div>`
   );

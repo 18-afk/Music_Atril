@@ -340,6 +340,67 @@ create policy notifications_insert on public.notifications for insert with check
   public.is_member(church_id) and exists (select 1 from public.memberships m
     where m.church_id = notifications.church_id and m.user_id = notifications.user_id and m.status = 'active'));
 
+-- ---------- Music Stand (fase 3) ----------
+-- Documentos del atril: lista ordenada de páginas (PDF, imagen, en blanco, pautada).
+-- El documento predeterminado de cada archivo usa id 'file:<file_id>'.
+create table if not exists public.stand_docs (
+  id text primary key,
+  church_id uuid not null references public.churches(id) on delete cascade,
+  song_id uuid references public.songs(id) on delete cascade,
+  file_id uuid references public.files(id) on delete cascade,
+  name text not null check (length(trim(name)) > 0),
+  pages jsonb not null check (jsonb_typeof(pages) = 'array' and jsonb_array_length(pages) between 1 and 2000),
+  duplicated_from text,
+  version int not null default 1,
+  created_by uuid not null default auth.uid(),
+  updated_by uuid not null default auth.uid(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists stand_docs_church on public.stand_docs(church_id);
+
+-- Anotaciones: una fila por documento + página + capa + dueño.
+create table if not exists public.annotations (
+  id text primary key,                      -- doc|page|scope|user (o * si es compartida)
+  doc_id text not null,
+  page_id text not null,
+  church_id uuid not null references public.churches(id) on delete cascade,
+  scope text not null check (scope in ('personal','shared')),
+  user_id uuid references public.profiles(id) on delete cascade,
+  items jsonb not null check (jsonb_typeof(items) = 'array' and jsonb_array_length(items) <= 5000),
+  version int not null default 1,
+  updated_by uuid not null default auth.uid(),
+  updated_at timestamptz not null default now(),
+  check ((scope = 'personal') = (user_id is not null))
+);
+create index if not exists annotations_doc on public.annotations(doc_id);
+
+drop trigger if exists stand_docs_version on public.stand_docs;
+create trigger stand_docs_version before update on public.stand_docs for each row execute function public.bump_version();
+drop trigger if exists annotations_version on public.annotations;
+create trigger annotations_version before update on public.annotations for each row execute function public.bump_version();
+
+alter table public.stand_docs enable row level security;
+alter table public.annotations enable row level security;
+
+drop policy if exists stand_docs_select on public.stand_docs;
+create policy stand_docs_select on public.stand_docs for select using (public.level(church_id, 'stand') >= 1);
+drop policy if exists stand_docs_write on public.stand_docs;
+create policy stand_docs_write on public.stand_docs for all using (public.level(church_id, 'stand') >= 2)
+  with check (public.level(church_id, 'stand') >= 2
+              and (file_id is null or church_id = (select f.church_id from public.files f where f.id = file_id)));
+
+-- Personales: solo su dueño (con acceso al atril). Compartidas: todos las ven, edita quien tenga nivel ≥ 2.
+drop policy if exists annotations_select on public.annotations;
+create policy annotations_select on public.annotations for select using (
+  public.level(church_id, 'stand') >= 1 and (scope = 'shared' or user_id = auth.uid()));
+drop policy if exists annotations_write on public.annotations;
+create policy annotations_write on public.annotations for all
+  using ((scope = 'personal' and user_id = auth.uid() and public.level(church_id, 'stand') >= 1)
+      or (scope = 'shared' and public.level(church_id, 'stand') >= 2))
+  with check ((scope = 'personal' and user_id = auth.uid() and public.level(church_id, 'stand') >= 1)
+      or (scope = 'shared' and public.level(church_id, 'stand') >= 2));
+
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 grant execute on all functions in schema public to authenticated;

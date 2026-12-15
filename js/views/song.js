@@ -212,6 +212,7 @@ function filesTab(song, arrangements, files, canEdit) {
             (f) => html`<li class="file-row">${ic(KIND_ICON[f.kind] || 'file-text', 20)}
               <div class="grow"><div class="ellipsis" style="font-weight:500">${f.name}</div>
                 <div class="faint small">${KIND_NAMES[f.kind]} · ${formatBytes(f.size)}${f.arrangementId ? ` · ${arrName(f.arrangementId) || ''}` : ''}</div></div>
+              ${f.kind === 'pdf' || f.kind === 'image' ? html`<a class="btn sm" href="#/atril/file:${f.id}">${ic('book-open', 15)}<span class="hide-sm">Atril</span></a>` : ''}
               <button class="btn icon ghost sm" data-open="${f.id}" aria-label="Abrir">${ic(f.kind === 'audio' ? 'activity' : 'eye', 16)}</button>
               <button class="btn icon ghost sm" data-dl="${f.id}" data-name="${f.name}" aria-label="Descargar">${ic('download', 16)}</button>
               ${canEdit ? html`<button class="btn icon ghost sm danger" data-fdel="${f.id}" aria-label="Eliminar">${ic('trash-2', 16)}</button>` : ''}

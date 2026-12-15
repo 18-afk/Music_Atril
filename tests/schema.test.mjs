@@ -98,6 +98,20 @@ test('arreglos no pueden apuntar a canciones de otra iglesia', async () => {
   await as(A, `insert into arrangements (song_id, church_id, name, key) values ($1, $2, 'Acústica', 'E')`, [song1, church1]);
 });
 
+test('atril: anotaciones personales privadas, compartidas solo con permiso', async () => {
+  const doc = 'file:x';
+  await as(A, `insert into stand_docs (id, church_id, name, pages) values ($1, $2, 'Partitura', '[{"id":"p1","src":"blank"}]')`, [doc, church1]);
+  await assert.rejects(as(C, `update stand_docs set name = 'X', version = version + 1 where id = $1 returning id`, [doc]).then((r) => { if (!r.length) throw new Error('row-level security'); }), /row-level security/);
+  // C (músico, con biblioteca 2 por la prueba anterior) anota en su capa personal
+  await as(C, `insert into annotations (id, doc_id, page_id, church_id, scope, user_id, items) values ('a1', $1, 'p1', $2, 'personal', $3, '[]')`, [doc, church1, C]);
+  await assert.rejects(as(C, `insert into annotations (id, doc_id, page_id, church_id, scope, user_id, items) values ('a2', $1, 'p1', $2, 'shared', null, '[]')`, [doc, church1]), /row-level security/);
+  await assert.rejects(as(C, `insert into annotations (id, doc_id, page_id, church_id, scope, user_id, items) values ('a3', $1, 'p1', $2, 'personal', $3, '[]')`, [doc, church1, A]), /row-level security/);
+  await as(A, `insert into annotations (id, doc_id, page_id, church_id, scope, user_id, items) values ('a4', $1, 'p1', $2, 'shared', null, '[{"type":"text"}]')`, [doc, church1]);
+  assert.equal((await as(A, 'select id from annotations')).length, 1, 'el admin no ve las personales del músico');
+  assert.equal((await as(C, 'select id from annotations order by id')).length, 2);
+  assert.equal((await as(B, 'select id from annotations')).length, 0, 'otra iglesia no ve nada');
+});
+
 test('siempre queda al menos un administrador', async () => {
   await assert.rejects(as(A, `update memberships set roles = '{musico}' where user_id = $1 and church_id = $2`, [A, church1]), /al menos un administrador/);
   await as(A, `delete from churches where id = $1`, [church1]);

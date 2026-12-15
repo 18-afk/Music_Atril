@@ -3,7 +3,7 @@
 Plataforma para iglesias y equipos de alabanza: biblioteca musical, atril digital, ensayos, servicios, equipos, modo en vivo y producción.
 Este documento cubre los 10 entregables de la primera tarea y el estado real de cada parte.
 
-> **Estado:** Fases 1 y 2 funcionando (cuentas, iglesias, roles, permisos, biblioteca, arreglos, archivos). 34 pruebas automáticas pasando.
+> **Estado:** Fases 1, 2 y 3 funcionando (cuentas, iglesias, roles, permisos, biblioteca, arreglos, archivos y atril con anotaciones). 48 pruebas automáticas pasando.
 > Lo que todavía no existe está marcado como **pendiente**; no hay botones de adorno ni datos de ejemplo.
 
 ---
@@ -84,8 +84,14 @@ js/
   library/
     songs.js             Canciones, arreglos, archivos, buscador
     files.js             Validación de archivos por firma binaria
+  stand/
+    docs.js              Documentos del atril: páginas, organizar, duplicar
+    annotations.js       Anotaciones personales y compartidas
+    ink.js               Tinta vectorial: trazos, borrador, selección, historial
+    render.js            PDF.js, imágenes, páginas pautadas, caché de páginas
+vendor/pdfjs/            PDF.js 6.5 legacy (Apache-2.0) con cmaps, fuentes y wasm
   ui/                    dom.js (plantillas seguras, diálogos), icons.js (Lucide), brand.js
-  views/                 auth, welcome, home, library, song, team, settings
+  views/                 auth, welcome, home, library, song, team, settings, stand
 supabase/
   schema.sql             Tablas, RLS, funciones, triggers (idempotente)
   storage.sql            Bucket privado "library" y sus políticas
@@ -93,7 +99,7 @@ tests/                   node --test: cuentas, iglesias/permisos, biblioteca, es
 docs/                    Este documento y capturas
 ```
 
-Módulos futuros entran como carpetas hermanas de `library/`: `stand/`, `chords/`, `rehearsal/`, `planning/`, `live/`, `production/`, `projection/`.
+Módulos futuros entran como carpetas hermanas de `library/` y `stand/`: `chords/`, `rehearsal/`, `planning/`, `live/`, `production/`, `projection/`.
 
 ---
 
@@ -201,7 +207,8 @@ erDiagram
 
 - **Sin duplicar canciones:** un arreglo guarda solo lo que cambia (tono, BPM, compás, estructura, notas, archivos).
 - **Permisos:** `level(church, module)` en SQL y `levelFor()` en JS calculan el máximo entre los roles del usuario, con la matriz de la iglesia encima de la de fábrica.
-- **Tablas planeadas** (fases 3–9): `annotations` (por usuario, por página, trazos vectoriales), `chord_charts` (estructura musical: secciones → líneas → acordes con posición), `services`, `service_items`, `assignments`, `availability`, `rehearsals`, `recordings`, `markers`, `mixes` (mezcla por usuario y canción), `live_sessions`, `transitions`.
+- **Atril (fase 3):** `stand_docs` (lista de páginas en JSON; id `file:<file_id>` para el documento predeterminado de cada archivo) y `annotations` (una fila por documento + página + capa + dueño; RLS: las personales solo las ve su dueño).
+- **Tablas planeadas** (fases 4–9): `chord_charts` (estructura musical: secciones → líneas → acordes con posición), `services`, `service_items`, `assignments`, `availability`, `rehearsals`, `recordings`, `markers`, `mixes` (mezcla por usuario y canción), `live_sessions`, `transitions`.
 
 ---
 
@@ -219,6 +226,8 @@ flowchart TD
   H --> L[Biblioteca] --> S[Canción] --> SE[Editar canción]
   S --> AR[Arreglos] & LY[Letra] & FI[Archivos] & NO[Notas]
   L --> SN[Nueva canción]
+  H --> MS[Music Stand] --> V[Lector a pantalla completa] --> ORG[Organizar] & DUP[Duplicar] & ESP[Otra pantalla]
+  FI --> V
   H --> T[Equipo] --> INV[Invitaciones] & MEM[Roles e instrumentos]
   H --> C[Configuración] --> P1[Perfil] & P2[Apariencia] & P3[Seguridad] & P4[Iglesia] & P5[Permisos] & P6[Mis iglesias] & P7[Hoja de ruta]
 ```
@@ -243,7 +252,25 @@ Ficha de canción con datos, arreglos con estructura, letra, archivos y notas:
 
 ![Canción](capturas/cancion.jpg)
 
-**7. Music Stand (fase 3, pendiente)** — pantalla completa sin barras; página actual a todo lo alto; en horizontal, dos páginas. Toques en tercios izquierdo/derecho para pasar página, pedal Bluetooth y teclado. Barra inferior que aparece al tocar el centro: lista del repertorio, tono, BPM, herramientas de anotación (lápiz, resaltador, texto, borrador, selección, deshacer/rehacer, color, grosor) y capa "personal / compartida". Render de PDF con PDF.js en canvas; anotaciones como trazos vectoriales en una capa SVG por página (no se modifica el PDF).
+**7. Music Stand (fase 3, listo)** — `js/stand/` y `js/views/stand.js`.
+
+- **Lector:** PDF.js 6.5 (versión *legacy*, para iPads antiguos) incluido en `vendor/pdfjs/`, sin depender de internet. También abre imágenes (fotos de partituras). Las páginas se renderizan a mapas de bits y se guardan en una caché (≈220 MB máx.) para pasar de página sin espera; se preparan la siguiente y la anterior.
+- **Vistas:** una página, dos páginas, automática (dos en horizontal ≥ 900 px) y desplazamiento continuo. Zoom con botones, ⌘/Ctrl + rueda, pellizco o teclas +/−.
+- **Navegación:** tercio izquierdo/derecho de la pantalla, deslizar, barra inferior, teclado y **pedales Bluetooth** (envían flechas, Av Pág/Re Pág o espacio). Al pasar de la última página se abre el siguiente documento. Recuerda la última página por documento. Pantalla completa donde el navegador lo permite (en iPhone, instalada en la pantalla de inicio ya es pantalla completa).
+- **Color de página:** normal, oscuro (invierte sin cambiar los colores), invertido y sepia. La tinta negra se vuelve clara en páginas oscuras.
+- **Anotaciones vectoriales** guardadas aparte del PDF (el archivo nunca se modifica): lápiz con presión (Apple Pencil y lápices Android vía Pointer Events), resaltador, texto, borrador de trazo, selección para mover, recolorear o borrar, deshacer/rehacer (⌘Z / ⇧⌘Z), 6 colores y 3 grosores. Coordenadas relativas al ancho de la página, así caen en el mismo lugar en cualquier pantalla.
+- **Rechazo de palma:** cuando se detecta un lápiz, el dedo deja de dibujar y solo desplaza.
+- **Capas:** *Mías* (privadas, por usuario) y *Compartidas* (las ve todo el equipo; las edita quien tenga permiso de Editar en Music Stand). Cada capa se puede ocultar. Cada fila queda marcada `dirty` para subirla cuando se conecte el servidor.
+- **Organizar:** reordenar (flechas o arrastrar), insertar páginas en blanco o **pautadas** (12 pentagramas), quitar páginas, renombrar, restablecer el original. **Duplicar** crea otra lista de páginas sobre el mismo archivo (no ocupa más espacio) y copia tus anotaciones y las compartidas.
+- **Otra pantalla:** abre una ventana espejo sin controles que sigue la página y las anotaciones del atril principal (BroadcastChannel). Se arrastra al monitor o proyector externo; en iPad se usa la duplicación de pantalla.
+
+![Atril con anotaciones](capturas/atril-anotaciones.jpg)
+
+![Atril en modo oscuro](capturas/atril-oscuro.jpg)
+
+![Organizar páginas](capturas/atril-organizar.jpg)
+
+![iPad horizontal, dos páginas](capturas/atril-ipad.jpg)
 
 **8. Editor de canciones (fase 4, pendiente)** — formato tipo ChordPro como estructura real: secciones (Intro, Verso, Coro, Puente…) → líneas → acordes anclados a una posición del texto. Acordes analizados (raíz, calidad, extensiones, bajo) para transponer (D–A–Bm–G → E–B–C♯m–A), elegir sostenidos o bemoles y mostrar cifrado americano, latino o numérico. Vista de edición a la izquierda y vista previa a la derecha; en teléfono, pestañas.
 
@@ -262,8 +289,8 @@ Teléfono (inicio, biblioteca, canción):
 | 1 | Diseño visual, arquitectura, cuentas, iglesias, usuarios, roles y permisos | **Listo** |
 | 2 | Biblioteca, canciones, arreglos, archivos, buscador | **Listo** (almacenamiento local) |
 | — | Conexión a Supabase: Auth por correo, sincronización, Storage | Esquema SQL listo y probado; falta crear el proyecto Supabase |
-| 3 | Lector PDF, anotaciones, Music Stand, pedales | Siguiente |
-| 4 | Editor de letras y acordes, transposición, cifrados | Pendiente |
+| 3 | Lector PDF, anotaciones, Music Stand, pedales | **Listo** |
+| 4 | Editor de letras y acordes, transposición, cifrados | Siguiente |
 | 5 | Reproductor, metrónomo, afinador, multitrack, mezclas | Pendiente |
 | 6 | Calendario, servicios, repertorios, equipos, disponibilidad | Pendiente |
 | 7 | Sincronización en vivo (Supabase Realtime), modo escenario, señales | Pendiente |
@@ -295,4 +322,5 @@ npm test
 - `tests/auth.test.mjs` — hash de contraseñas, sesiones, bloqueo, recuperación, perfil.
 - `tests/tenancy.test.mjs` — iglesias, invitaciones, roles, último administrador, permisos configurables, multi-iglesia.
 - `tests/library.test.mjs` — canciones, validaciones, arreglos, buscador, conflictos de versión, permisos, aislamiento, notificaciones, archivos.
+- `tests/stand.test.mjs` — tinta (trazos, borrador, selección, historial), documentos (organizar, duplicar, imágenes), permisos y privacidad de anotaciones, aislamiento entre iglesias, borrado en cascada.
 - `tests/schema.test.mjs` — ejecuta `supabase/schema.sql` en PostgreSQL (PGlite) y verifica RLS entre iglesias, códigos, roles, versiones y validaciones.
