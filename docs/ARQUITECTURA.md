@@ -287,6 +287,17 @@ Ficha de canción con datos, arreglos con estructura, letra, archivos y notas:
 
 ![Editor de cifrado](capturas/cifrado-editor.jpg)
 
+**8c. Ensayo (fase 5, listo)** — botón «Ensayar» en cada canción → `#/ensayo/<canción>/<arreglo>`.
+
+- **Un solo motor de audio** (`js/rehearsal/worklet.js`, un AudioWorklet): todas las pistas del arreglo suenan desde el mismo proceso, sincronizadas a la muestra. El audio se guarda en memoria como Int16 (la mitad que Float32).
+- **Onda** con las secciones de colores; tocarla o arrastrar mueve la canción. La onda refleja el volumen, el silencio y el solo de cada pista. Los picos se guardan en el dispositivo (store `waveforms`).
+- **Secciones**: «Marcar sección aquí» en el punto donde va la canción (con los nombres de la estructura del arreglo), editar nombre y tiempo, saltar con un toque, ⏮ / ⏭ por sección, ±5 s, espacio y flechas en teclado. Nadie las inventa: si no se marcan, no hay.
+- **Repetir**: tramo A‑B o la sección actual completa.
+- **Velocidad 50–120 % sin cambiar el tono**: WSOLA sobre la mezcla (un solo cálculo sin importar cuántas pistas). Al 100 % el audio pasa tal cual. Calidad buena para ensayar; a velocidades muy bajas se oyen artefactos leves.
+- **Metrónomo**: clic generado en el mismo motor (acento en el 1), BPM del arreglo o escrito o «Tocar el tempo» (3+ toques parejos; si son disparejos no adivina), «Primer tiempo» para alinear el clic con el compás 1, cuenta inicial de 1 o 2 compases que sigue la velocidad elegida. Sin BPM no hay clic ni cuenta. Funciona también sin audio.
+- **Multipista**: cada archivo de audio de la canción o del arreglo es una pista con volumen, silencio (M) y solo (S), más el volumen del clic. «Agregar pistas» sube varias a la vez.
+- Lo compartido con el equipo (tabla `rehearsal_setups`, permiso de Ensayos ≥ Editar): secciones, BPM, primer tiempo y cuenta inicial. Lo de cada dispositivo: volúmenes, silencio, solo, velocidad y si el clic está prendido.
+
 **8b. Importador inteligente de canciones (fase 4, listo)** — `#/importar`, botón «Importar» en Inicio y Biblioteca, y «Reconstruir cifrado» en cada PDF, imagen o documento de una canción.
 
 | Formato | Cómo se lee |
@@ -331,7 +342,7 @@ Teléfono (inicio, biblioteca, canción):
 | — | Conexión a Supabase: Auth por correo, sincronización, Storage | Esquema SQL listo y probado; falta crear el proyecto Supabase |
 | 3 | Lector PDF, anotaciones, Music Stand, pedales | **Listo** |
 | 4 | Editor de letras y acordes, transposición, cifrados, importador inteligente | **Listo** (falta editor de partituras en pentagrama) |
-| 5 | Reproductor, metrónomo, afinador, multitrack, mezclas | Siguiente |
+| 5 | Reproductor de ensayo, secciones, loop, velocidad, metrónomo, multipista | **Listo** (afinador, paneo y «Mi mezcla» sincronizada quedan para después, por decisión del usuario) |
 | 6 | Calendario, servicios, repertorios, equipos, disponibilidad | Pendiente |
 | 7 | Sincronización en vivo (Supabase Realtime), modo escenario, señales | Pendiente |
 | 8 | Producción, multitracks, pantallas de proyección | Pendiente |

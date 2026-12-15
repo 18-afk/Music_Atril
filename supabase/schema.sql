@@ -435,6 +435,34 @@ create policy charts_write on public.charts for all using (public.level(church_i
               and exists (select 1 from public.arrangements a
                           where a.id = arrangement_id and a.song_id = charts.song_id and a.church_id = charts.church_id));
 
+-- Ensayo: secciones marcadas en el audio y metrónomo, uno por arreglo.
+create table if not exists public.rehearsal_setups (
+  arrangement_id uuid primary key references public.arrangements(id) on delete cascade,
+  church_id uuid not null references public.churches(id) on delete cascade,
+  song_id uuid not null references public.songs(id) on delete cascade,
+  sections jsonb not null default '[]' check (jsonb_typeof(sections) = 'array' and jsonb_array_length(sections) <= 80),
+  click_bpm numeric(5,1) check (click_bpm is null or click_bpm between 20 and 320),
+  click_offset numeric(8,3) not null default 0 check (click_offset between 0 and 600),
+  count_in smallint not null default 0 check (count_in between 0 and 2),
+  version int not null default 1,
+  updated_by uuid not null default auth.uid(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists rehearsal_setups_song on public.rehearsal_setups(song_id);
+
+drop trigger if exists rehearsal_setups_version on public.rehearsal_setups;
+create trigger rehearsal_setups_version before update on public.rehearsal_setups for each row execute function public.bump_version();
+
+alter table public.rehearsal_setups enable row level security;
+drop policy if exists rehearsal_select on public.rehearsal_setups;
+create policy rehearsal_select on public.rehearsal_setups for select using (public.level(church_id, 'rehearsal') >= 1);
+drop policy if exists rehearsal_write on public.rehearsal_setups;
+create policy rehearsal_write on public.rehearsal_setups for all using (public.level(church_id, 'rehearsal') >= 2)
+  with check (public.level(church_id, 'rehearsal') >= 2
+              and exists (select 1 from public.arrangements a
+                          where a.id = arrangement_id and a.song_id = rehearsal_setups.song_id and a.church_id = rehearsal_setups.church_id));
+
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 grant execute on all functions in schema public to authenticated;

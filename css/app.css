@@ -223,8 +223,9 @@ html[data-theme='light'] .cover { background: radial-gradient(120% 120% at 0% 0%
 .sec.coro { border-color: rgba(201, 169, 97, 0.45); color: var(--gold); }
 .lyrics { white-space: pre-wrap; font-size: 16px; line-height: 1.75; margin: 0; font-family: var(--font); }
 .file-row .ic { color: var(--gold); }
-.drop { border: 1.5px dashed var(--line-2); border-radius: 12px; padding: 22px; text-align: center; color: var(--text-2); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
-.drop.over, .drop:hover { border-color: var(--gold); background: var(--gold-soft); }
+.drop { display: block; border: 1.5px dashed var(--line-2); border-radius: 12px; padding: 22px; text-align: center; color: var(--text-2); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.drop.over { border-color: var(--gold); background: var(--gold-soft); }
+@media (hover: hover) { .drop:hover { border-color: var(--gold); background: var(--gold-soft); } }
 
 /* ---------- Matriz de permisos ---------- */
 .matrix-wrap { overflow-x: auto; }
@@ -520,3 +521,36 @@ input[type='color'].input { padding: 4px; height: 40px; }
 button.imp-opt:hover { border-color: var(--gold); }
 .imp-opt .ic { color: var(--gold); }
 @media (max-width: 700px) { .imp-choice { grid-template-columns: 1fr; } }
+
+/* ---------- Ensayo ---------- */
+.reh { padding: 16px 18px 18px; margin-bottom: 14px; }
+.reh-wave { position: relative; height: 132px; border-radius: 10px; background: var(--bg-2); overflow: hidden; touch-action: none; }
+.reh-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.reh-msg { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 13px; color: var(--text-2); pointer-events: none; }
+.reh-msg.err { color: var(--danger, #e5484d); }
+.reh-msg span { background: var(--bg-2); padding: 2px 8px; border-radius: 6px; }
+.reh-time { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin: 8px 2px 10px; }
+.reh-time #cur { color: var(--text); font-weight: 600; }
+.reh-secs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.sec-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--sc) 55%, transparent);
+  background: color-mix(in srgb, var(--sc) 12%, transparent); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.sec-chip small { color: var(--text-3); font-weight: 400; font-size: 11px; }
+.sec-chip.on { background: var(--sc); color: #111; border-color: var(--sc); }
+.sec-chip.on small { color: rgba(0, 0, 0, 0.6); }
+.reh-transport { display: flex; justify-content: center; align-items: center; gap: 10px; margin-bottom: 14px; }
+.reh-transport .btn.ghost { gap: 2px; font-family: var(--mono); font-size: 13px; }
+.reh-play { width: 64px; height: 64px; border-radius: 50%; padding: 0; justify-content: center; }
+.reh-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.reh-row .chip { display: inline-flex; align-items: center; gap: 4px; }
+.reh-speed { display: flex; align-items: center; gap: 10px; }
+.reh-speed input[type='range'] { flex: 1; min-width: 0; accent-color: var(--gold); }
+.reh-mix li { display: flex; align-items: center; gap: 8px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
+.reh-mix li.silent .grow { color: var(--text-3); }
+.reh-mix input[type='range'] { width: 38%; max-width: 180px; accent-color: var(--gold); }
+.mbtn { width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--line-2); background: transparent; color: var(--text-2); font: 700 12px var(--mono); cursor: pointer; flex: none; }
+.mbtn.on.mute { background: #e5484d; border-color: #e5484d; color: #fff; }
+.mbtn.on.solo { background: var(--gold); border-color: var(--gold); color: #17130a; }
+@media (max-width: 860px) { .reh-cards { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .reh { padding: 12px; } .reh-wave { height: 112px; } .reh-transport { gap: 4px; } }
+.reh-h { display: flex; align-items: center; gap: 8px; margin: 0; }
+.drop > .ic { display: block; margin: 0 auto; }

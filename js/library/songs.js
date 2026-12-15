@@ -10,6 +10,7 @@ import { log, notifyChurch } from '../core/activity.js';
 import { validateFile } from './files.js';
 import { purgeForFiles } from '../stand/docs.js';
 import { purgeCharts } from '../chords/charts.js';
+import { purgeRehearsals, purgePeaks } from '../rehearsal/setups.js';
 
 export class LibraryError extends Error {
   constructor(msg) {
@@ -196,6 +197,8 @@ export async function deleteSong(ctx, id) {
   });
   await purgeForFiles(files.map((f) => f.id));
   await purgeCharts({ songId: id });
+  await purgeRehearsals({ songId: id });
+  await purgePeaks(files.map((f) => f.id));
   await log(ctx, 'delete', 'song', id, song.title);
   emit('library');
 }
@@ -296,6 +299,8 @@ export async function deleteArrangement(ctx, id) {
   });
   await purgeForFiles(files.map((f) => f.id));
   await purgeCharts({ arrangementId: id });
+  await purgeRehearsals({ arrangementId: id });
+  await purgePeaks(files.map((f) => f.id));
   await log(ctx, 'delete', 'arrangement', id, arr.name);
   emit('library');
 }
@@ -347,6 +352,7 @@ export async function deleteFile(ctx, id) {
   const f = inChurch(ctx, await db.get('files', id), 'Archivo no encontrado.');
   await db.del('files', id);
   await purgeForFiles([id]);
+  await purgePeaks([id]);
   await log(ctx, 'delete', 'file', id, f.name);
   emit('library');
 }

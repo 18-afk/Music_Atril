@@ -35,6 +35,7 @@ export async function songView(el, [id], { ctx }) {
         <div class="row wrap" style="gap:6px">${(song.tags || []).map((t) => html`<span class="tag">${t}</span>`)}</div>
       </div>
       <div class="row">
+        ${can(ctx.membership, ctx.church, 'rehearsal', LEVEL.view) ? html`<a class="btn primary" href="#/ensayo/${song.id}">${ic('audio-waveform', 16)}Ensayar</a>` : ''}
         ${canEdit ? html`<a class="btn" href="#/cancion/${song.id}/editar">${ic('pencil', 16)}Editar</a>` : ''}
         ${canDelete ? html`<button class="btn icon danger" id="del" aria-label="Eliminar canción">${ic('trash-2', 16)}</button>` : ''}
       </div>

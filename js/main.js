@@ -19,6 +19,7 @@ import { teamView } from './views/team.js';
 import { settingsView } from './views/settings.js';
 import { standListView, standView, closeStand } from './views/stand.js';
 import { chartEditorView, chartStageView } from './views/chart.js';
+import { rehearsalView } from './views/rehearsal.js';
 
 const root = document.getElementById('root');
 export const app = { user: null, ctx: null };
@@ -40,6 +41,7 @@ const ROUTES = [
   [/^\/cancion\/([\w-]+)$/, songView, 'Canción'],
   [/^\/cancion\/([\w-]+)\/cifrado\/([\w-]+)$/, chartEditorView, 'Editor de cifrado'],
   [/^\/cifrado\/([\w-]+)$/, chartStageView, 'Cifrado', { bare: true }],
+  [/^\/ensayo\/([\w-]+)(?:\/([\w-]+))?$/, rehearsalView, 'Ensayo'],
   [/^\/equipo$/, teamView, 'Equipo'],
   [/^\/atril$/, standListView, 'Music Stand'],
   [/^\/atril\/([\w:%-]+)$/, standView, 'Atril', { bare: true }],
@@ -135,7 +137,7 @@ async function shell(title, path, seq) {
   if (seq !== renderSeq) return false;
   const unread = notes.filter((n) => !n.read).length;
   const items = NAV.filter((n) => !n.module || can(ctx.membership, ctx.church, n.module, LEVEL.view));
-  const active = (n) => (n.path === '/' ? path === '/' : path.startsWith(n.path) || (n.path === '/biblioteca' && (path.startsWith('/cancion') || path.startsWith('/importar'))));
+  const active = (n) => (n.path === '/' ? path === '/' : path.startsWith(n.path) || (n.path === '/biblioteca' && (path.startsWith('/cancion') || path.startsWith('/importar') || path.startsWith('/ensayo'))));
 
   mount(
     root,

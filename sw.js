@@ -1,6 +1,6 @@
 // Service worker: guarda la app completa para que funcione sin conexión.
 // Sube CACHE en cada cambio para que los dispositivos reciban la nueva versión.
-const CACHE = 'music-atril-v6';
+const CACHE = 'music-atril-v7';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
@@ -13,6 +13,7 @@ const SHELL = [
   'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs',
   'js/chords/theory.js', 'js/chords/chordpro.js', 'js/chords/charts.js', 'js/chords/render.js', 'js/chords/diagrams.js',
   'js/views/chart.js', 'vendor/chords-db/guitar.json',
+  'js/rehearsal/worklet.js', 'js/rehearsal/setups.js', 'js/rehearsal/player.js', 'js/views/rehearsal.js',
   'js/views/importer.js', 'js/importer/analyze.js', 'js/importer/formats.js', 'js/importer/extract.js',
   'vendor/fflate/fflate.mjs', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js',
 ];

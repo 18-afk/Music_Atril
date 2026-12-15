@@ -130,6 +130,19 @@ test('cifrados: por iglesia, uno por instrumento y arreglo, sin mezclar iglesias
   await as(A, `insert into files (church_id, song_id, kind, name, size, storage_path) values ($1, $2, 'document', 'cifrado.docx', 10, 'x')`, [church1, song1]);
 });
 
+test('ensayo: secciones por arreglo, solo editan quienes tienen permiso de ensayos', async () => {
+  const [arr] = await as(A, 'select id from arrangements where song_id = $1 order by created_at limit 1', [song1]);
+  const [r] = await as(A, `insert into rehearsal_setups (arrangement_id, church_id, song_id, sections, click_bpm, count_in)
+    values ($1, $2, $3, '[{"start":0,"label":"Intro"},{"start":12.5,"label":"Coro"}]', 72, 1) returning version`, [arr.id, church1, song1]);
+  assert.equal(r.version, 1);
+  await assert.rejects(as(A, `update rehearsal_setups set click_bpm = 400, version = version + 1 where arrangement_id = $1`, [arr.id]), /check/);
+  assert.equal((await as(C, 'select arrangement_id from rehearsal_setups')).length, 1, 'el músico lo ve');
+  const upd = await as(C, `update rehearsal_setups set count_in = 2, version = version + 1 where arrangement_id = $1 returning arrangement_id`, [arr.id]);
+  assert.equal(upd.length, 0, 'el músico no lo cambia');
+  assert.equal((await as(B, 'select arrangement_id from rehearsal_setups')).length, 0, 'otra iglesia no lo ve');
+  await assert.rejects(as(B, `insert into rehearsal_setups (arrangement_id, church_id, song_id) values ($1, $2, $3)`, [arr.id, church2, song1]), /row-level security|violates|duplicate/);
+});
+
 test('siempre queda al menos un administrador', async () => {
   await assert.rejects(as(A, `update memberships set roles = '{musico}' where user_id = $1 and church_id = $2`, [A, church1]), /al menos un administrador/);
   await as(A, `delete from churches where id = $1`, [church1]);
