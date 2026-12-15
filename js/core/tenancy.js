@@ -6,13 +6,10 @@ import * as db from './db.js';
 import { emit } from './events.js';
 import { LEVEL, ROLES, assertCan, sanitizeMatrix, PermissionError } from './permissions.js';
 import { log } from './activity.js';
+import { kv } from './kv.js';
 
 const KEY = 'ma.church';
-const mem = new Map();
-const storage = {
-  get: (k) => (globalThis.localStorage ? localStorage.getItem(k) : mem.get(k) ?? null),
-  set: (k, v) => (globalThis.localStorage ? localStorage.setItem(k, v) : mem.set(k, v)),
-};
+const storage = kv;
 
 export class TenancyError extends Error {
   constructor(msg) {

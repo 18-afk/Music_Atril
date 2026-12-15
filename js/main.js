@@ -1,5 +1,7 @@
 // Punto de entrada: sesión, iglesia activa, enrutador y estructura de la app.
 import * as auth from './core/auth.js';
+import { openDB, StorageBlockedError } from './core/db.js';
+import { storageBlocked } from './core/kv.js';
 import * as tenancy from './core/tenancy.js';
 import * as activity from './core/activity.js';
 import { on } from './core/events.js';
@@ -66,6 +68,8 @@ export async function render() {
   const seq = ++renderSeq;
   const path = currentPath();
   try {
+    await openDB();
+    if (storageBlocked()) throw new StorageBlockedError();
     const user = await auth.currentUser();
     if (seq !== renderSeq) return;
     app.user = user;
@@ -91,8 +95,32 @@ export async function render() {
     if (!(await shell(title, pathOnly, seq))) return;
     await view($('#view'), [...m.slice(1), query], app);
   } catch (e) {
+    if (e instanceof StorageBlockedError || e?.name === 'SecurityError') return storageHelp(e);
     showError(e);
   }
+}
+
+/** Pantalla de ayuda cuando el navegador no deja guardar datos (no se finge que funciona). */
+function storageHelp(e) {
+  console.warn('Almacenamiento bloqueado', e?.cause || e);
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  mount(
+    root,
+    html`<div style="padding:16px"><div class="card card-pad stack" style="max-width:520px;margin:10vh auto">
+      <div class="row">${brandMark()}<b>Music Atril</b></div>
+      <h2 style="margin:0">El navegador está bloqueando el almacenamiento</h2>
+      <p class="muted" style="margin:0">Music Atril guarda tu biblioteca en este dispositivo, y este navegador no le está dando permiso. Sin eso no puede funcionar.</p>
+      ${ios
+        ? html`<ol class="muted" style="margin:0;padding-left:20px;display:grid;gap:6px">
+            <li>Abre <b>Ajustes</b> del iPhone o iPad → <b>Apps</b> → <b>Safari</b> (en versiones anteriores, <b>Ajustes → Safari</b>).</li>
+            <li>Desactiva <b>Bloquear todas las cookies</b>.</li>
+            <li>Si estás en una pestaña de <b>Navegación privada</b>, ábrela en una pestaña normal.</li>
+            <li>Vuelve aquí y recarga la página.</li>
+          </ol>`
+        : html`<p class="muted" style="margin:0">Permite las cookies y los datos de sitios para esta página, sal del modo privado o incógnito y recarga.</p>`}
+      <div><button class="btn primary" onclick="location.reload()">Recargar</button></div>
+    </div></div>`
+  );
 }
 
 // Al salir del atril (vista a pantalla completa) se libera su memoria.

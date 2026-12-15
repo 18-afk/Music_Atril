@@ -30,6 +30,15 @@ export const STORES = Object.keys(SCHEMA);
 
 let dbPromise = null;
 
+/** El navegador no deja guardar datos (Safari con cookies bloqueadas, modo privado antiguo, etc.). */
+export class StorageBlockedError extends Error {
+  constructor(cause) {
+    super('Este navegador no permite guardar datos para esta página.');
+    this.name = 'StorageBlockedError';
+    this.cause = cause;
+  }
+}
+
 function req(r) {
   return new Promise((resolve, reject) => {
     r.onsuccess = () => resolve(r.result);
@@ -40,7 +49,14 @@ function req(r) {
 export function openDB(name = DB_NAME) {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
-    const r = indexedDB.open(name, DB_VERSION);
+    let r;
+    try {
+      if (!globalThis.indexedDB) throw new Error('sin IndexedDB');
+      r = indexedDB.open(name, DB_VERSION);
+    } catch (e) {
+      dbPromise = null;
+      return reject(new StorageBlockedError(e));
+    }
     r.onupgradeneeded = () => {
       const db = r.result;
       for (const [store, def] of Object.entries(SCHEMA)) {
@@ -50,7 +66,11 @@ export function openDB(name = DB_NAME) {
       }
     };
     r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
+    r.onerror = () => {
+      dbPromise = null;
+      const e = r.error;
+      reject(e && (e.name === 'SecurityError' || e.name === 'InvalidStateError' || e.name === 'UnknownError') ? new StorageBlockedError(e) : e);
+    };
     r.onblocked = () => reject(new Error('La base de datos está abierta en otra pestaña con una versión anterior.'));
   });
   return dbPromise;

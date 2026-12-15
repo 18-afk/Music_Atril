@@ -1,11 +1,11 @@
 // Service worker: guarda la app completa para que funcione sin conexión.
 // Sube CACHE en cada cambio para que los dispositivos reciban la nueva versión.
-const CACHE = 'music-atril-v4';
+const CACHE = 'music-atril-v5';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'js/main.js', 'js/core/db.js', 'js/core/auth.js', 'js/core/events.js', 'js/core/activity.js',
-  'js/core/permissions.js', 'js/core/tenancy.js', 'js/library/songs.js', 'js/library/files.js',
+  'js/core/permissions.js', 'js/core/kv.js', 'js/core/tenancy.js', 'js/library/songs.js', 'js/library/files.js',
   'js/ui/dom.js', 'js/ui/icons.js', 'js/ui/brand.js',
   'js/views/auth.js', 'js/views/welcome.js', 'js/views/home.js', 'js/views/library.js',
   'js/views/song.js', 'js/views/team.js', 'js/views/settings.js', 'js/views/stand.js',

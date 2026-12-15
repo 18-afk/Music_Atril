@@ -6,16 +6,13 @@
 import * as db from './db.js';
 import { emit } from './events.js';
 
+import { kv } from './kv.js';
+
 const ITERATIONS = 210000;
 const SESSION_DAYS = 30;
 const KEY = 'ma.session';
 
-const mem = new Map();
-const storage = {
-  get: (k) => (globalThis.localStorage ? localStorage.getItem(k) : mem.get(k) ?? null),
-  set: (k, v) => (globalThis.localStorage ? localStorage.setItem(k, v) : mem.set(k, v)),
-  del: (k) => (globalThis.localStorage ? localStorage.removeItem(k) : mem.delete(k)),
-};
+const storage = kv;
 
 export class AuthError extends Error {
   constructor(msg) {

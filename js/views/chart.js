@@ -8,6 +8,7 @@ import * as lib from '../library/songs.js';
 import { can, LEVEL } from '../core/permissions.js';
 import { html, ic, raw, mount, $, $$, modal, confirmDialog, toast, showError, esc } from '../ui/dom.js';
 import { go, app } from '../main.js';
+import { kv } from '../core/kv.js';
 
 export const INSTRUMENT_SUGGESTIONS = ['Guitarra', 'Guitarra eléctrica', 'Piano', 'Teclados', 'Bajo', 'Voces', 'Coros', 'Batería'];
 
@@ -16,7 +17,7 @@ export const INSTRUMENT_SUGGESTIONS = ['Guitarra', 'Guitarra eléctrica', 'Piano
 function viewPrefs() {
   let p = {};
   try {
-    p = JSON.parse(localStorage.getItem('ma.chart.view') || '{}');
+    p = JSON.parse(kv.get('ma.chart.view') || '{}');
   } catch {}
   const u = app.user?.prefs || {};
   return {
@@ -29,7 +30,7 @@ function viewPrefs() {
 }
 function saveViewPrefs(p) {
   try {
-    localStorage.setItem('ma.chart.view', JSON.stringify(p));
+    kv.set('ma.chart.view', JSON.stringify(p));
   } catch {}
 }
 
@@ -648,7 +649,7 @@ export async function chartStageView(root, [chartId], { ctx }) {
   const { song } = data;
   const arr = data.arrangements.find((a) => a.id === chart.arrangementId);
   const st = displayState(chart, arr);
-  let size = Number(localStorage.getItem('ma.chart.stage') || 0) || chart.style.size + 6;
+  let size = Number(kv.get('ma.chart.stage') || 0) || chart.style.size + 6;
 
   const paint = () => {
     const vp = viewPrefs();
@@ -678,8 +679,8 @@ export async function chartStageView(root, [chartId], { ctx }) {
     const sc = $('#scroll', root);
     $('#sk', root).onchange = (e) => ((st.key = e.target.value), paint());
     $('#sn', root).onchange = (e) => (saveViewPrefs({ ...viewPrefs(), notation: e.target.value }), paint());
-    $('#bigger', root).onclick = () => ((size = Math.min(56, size + 2)), localStorage.setItem('ma.chart.stage', size), paint());
-    $('#smaller', root).onclick = () => ((size = Math.max(12, size - 2)), localStorage.setItem('ma.chart.stage', size), paint());
+    $('#bigger', root).onclick = () => ((size = Math.min(56, size + 2)), kv.set('ma.chart.stage', size), paint());
+    $('#smaller', root).onclick = () => ((size = Math.max(12, size - 2)), kv.set('ma.chart.stage', size), paint());
     sc.focus({ preventScroll: true });
   };
   paint();

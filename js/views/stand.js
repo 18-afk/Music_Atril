@@ -10,6 +10,14 @@ import { can, LEVEL } from '../core/permissions.js';
 import { html, ic, mount, $, $$, modal, confirmDialog, formData, toast, showError, esc } from '../ui/dom.js';
 import { go } from '../main.js';
 
+// sessionStorage también puede lanzar SecurityError en Safari con el almacenamiento bloqueado.
+const ssMem = new Map();
+const ss = {
+  get: (k) => { try { return sessionStorage.getItem(k); } catch { return ssMem.get(k) ?? null; } },
+  set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { ssMem.set(k, String(v)); } },
+  del: (k) => { try { sessionStorage.removeItem(k); } catch { ssMem.delete(k); } },
+};
+
 const pref = {
   get: (k, d) => {
     try {
@@ -220,8 +228,8 @@ class StandViewer {
       this.canOrganize = can(this.ctx.membership, this.ctx.church, 'stand', LEVEL.edit);
       this.allDocs = this.mirror ? [] : await docs.listDocs(this.ctx);
       const saved = Number(pref.get(`pos.${doc.id}`, 0));
-      const startAt = Number(sessionStorage.getItem('ma.stand.start') ?? NaN);
-      sessionStorage.removeItem('ma.stand.start');
+      const startAt = Number(ss.get('ma.stand.start') ?? NaN);
+      ss.del('ma.stand.start');
       this.index = Math.max(0, Math.min(this.pages.length - 1, Number.isFinite(startAt) ? (startAt < 0 ? this.pages.length - 1 : startAt) : saved || 0));
       await Promise.all(this.pages.map((p) => this.renderer.size(p).catch(() => null)));
       this.build();
@@ -493,7 +501,7 @@ class StandViewer {
       toast(dir > 0 ? 'Es la última página' : 'Es la primera página');
       return;
     }
-    sessionStorage.setItem('ma.stand.start', dir > 0 ? '0' : '-1');
+    ss.set('ma.stand.start', dir > 0 ? '0' : '-1');
     toast(`${dir > 0 ? 'Siguiente' : 'Anterior'}: ${next.name}`);
     go(`/atril/${next.id}`);
   }
@@ -621,7 +629,7 @@ class StandViewer {
   onChannel(m) {
     if (!m || m.docId !== this.doc.id) {
       if (this.mirror && m?.type === 'page' && m.docId) {
-        sessionStorage.setItem('ma.stand.start', String(m.index));
+        ss.set('ma.stand.start', String(m.index));
         go(`/atril/${m.docId}?espejo`);
       }
       return;
@@ -847,7 +855,7 @@ class StandViewer {
         const saved = await docs.saveDoc(this.ctx, this.doc, { pages, name });
         close();
         toast('Documento guardado');
-        sessionStorage.setItem('ma.stand.start', String(Math.min(this.index, saved.pages.length - 1)));
+        ss.set('ma.stand.start', String(Math.min(this.index, saved.pages.length - 1)));
         this.reopen();
       } catch (e) {
         $('.err', scrim).textContent = e.message;
