@@ -1,6 +1,6 @@
 // Service worker: guarda la app completa para que funcione sin conexión.
 // Sube CACHE en cada cambio para que los dispositivos reciban la nueva versión.
-const CACHE = 'music-atril-v2';
+const CACHE = 'music-atril-v4';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
@@ -11,8 +11,12 @@ const SHELL = [
   'js/views/song.js', 'js/views/team.js', 'js/views/settings.js', 'js/views/stand.js',
   'js/stand/docs.js', 'js/stand/annotations.js', 'js/stand/ink.js', 'js/stand/render.js',
   'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs',
+  'js/chords/theory.js', 'js/chords/chordpro.js', 'js/chords/charts.js', 'js/chords/render.js', 'js/chords/diagrams.js',
+  'js/views/chart.js', 'vendor/chords-db/guitar.json',
+  'js/views/importer.js', 'js/importer/analyze.js', 'js/importer/formats.js', 'js/importer/extract.js',
+  'vendor/fflate/fflate.mjs', 'vendor/tesseract/tesseract.esm.min.js', 'vendor/tesseract/worker.min.js',
 ];
-// Las fuentes, cmaps y wasm de PDF.js se guardan en caché la primera vez que se usan.
+// Las fuentes, cmaps y wasm de PDF.js, y el motor e idiomas del OCR (~13 MB), se guardan en caché la primera vez que se usan.
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

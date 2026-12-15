@@ -8,6 +8,16 @@ import { BLANK_SIZE } from './docs.js';
 const PDFJS = new URL('../../vendor/pdfjs/', import.meta.url).href;
 let pdfjsPromise = null;
 
+/** Opciones de carga de PDF.js con los recursos locales (fuentes, cmaps, wasm). */
+export const PDF_OPTS = {
+  cMapUrl: PDFJS + 'cmaps/',
+  cMapPacked: true,
+  standardFontDataUrl: PDFJS + 'standard_fonts/',
+  wasmUrl: PDFJS + 'wasm/',
+  iccUrl: PDFJS + 'iccs/',
+  isEvalSupported: false,
+};
+
 export function loadPdfJs() {
   if (!pdfjsPromise) {
     pdfjsPromise = import(PDFJS + 'pdf.min.mjs').then((lib) => {
@@ -66,15 +76,7 @@ export class DocRenderer {
           const lib = await loadPdfJs();
           const blob = await getFileBlob(this.ctx, fileId);
           const data = new Uint8Array(await blob.arrayBuffer());
-          return lib.getDocument({
-            data,
-            cMapUrl: PDFJS + 'cmaps/',
-            cMapPacked: true,
-            standardFontDataUrl: PDFJS + 'standard_fonts/',
-            wasmUrl: PDFJS + 'wasm/',
-            iccUrl: PDFJS + 'iccs/',
-            isEvalSupported: false,
-          }).promise;
+          return lib.getDocument({ data, ...PDF_OPTS }).promise;
         })()
       );
     }

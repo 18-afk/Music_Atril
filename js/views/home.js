@@ -38,7 +38,7 @@ export async function homeView(el, _p, { user, ctx }) {
     html`
     <div class="page-head">
       <div><h1>${greeting()}, ${user.name.split(' ')[0]}</h1><p>${roles}${ctx.church.city ? ` · ${ctx.church.city}` : ''}</p></div>
-      ${canEdit ? html`<a class="btn primary" href="#/cancion/nueva">${ic('plus', 16)}Nueva canción</a>` : ''}
+      ${canEdit ? html`<div class="row"><a class="btn" href="#/importar">${ic('scan-text', 16)}Importar</a><a class="btn primary" href="#/cancion/nueva">${ic('plus', 16)}Nueva canción</a></div>` : ''}
     </div>
 
     <div class="stats">

@@ -5,9 +5,10 @@ import { can, LEVEL } from '../core/permissions.js';
 import * as db from '../core/db.js';
 import { html, ic, mount, $, $$, modal, confirmDialog, formData, toast, showError, fmtDate, fmtDuration } from '../ui/dom.js';
 import { go } from '../main.js';
+import { chartPanel } from './chart.js';
 
-const KIND_ICON = { pdf: 'file-text', midi: 'file-music', musicxml: 'file-music', audio: 'file-audio', video: 'file-video', image: 'image' };
-let lastTab = 'arr';
+const KIND_ICON = { pdf: 'file-text', midi: 'file-music', musicxml: 'file-music', audio: 'file-audio', video: 'file-video', image: 'image', document: 'file-text' };
+let lastTab = 'chart';
 
 export async function songView(el, [id], { ctx }) {
   let data;
@@ -41,12 +42,13 @@ export async function songView(el, [id], { ctx }) {
     <div class="meta-grid" style="margin-bottom:24px">
       <div><div class="k">Tono original</div><div class="v mono">${song.originalKey || '—'}</div></div>
       <div><div class="k">BPM</div><div class="v mono">${song.bpm ?? '—'}</div></div>
-      <div><div class="k">Compás</div><div class="v mono">${song.timeSig}</div></div>
+      <div><div class="k">Compás</div><div class="v mono">${song.timeSig || '—'}</div></div>
       <div><div class="k">Duración</div><div class="v mono">${fmtDuration(song.durationSec)}</div></div>
       <div><div class="k">Categoría</div><div class="v">${song.category || '—'}</div></div>
       <div><div class="k">Versión</div><div class="v mono">v${song.version}</div></div>
     </div>
     <div class="tabs">
+      <button data-tab="chart">Cifrado</button>
       <button data-tab="arr">Arreglos (${arrangements.length})</button>
       <button data-tab="lyr">Letra</button>
       <button data-tab="files">Archivos (${files.length})</button>
@@ -57,6 +59,7 @@ export async function songView(el, [id], { ctx }) {
   );
 
   const tabs = {
+    chart: () => html`<div id="chart-panel"></div>`,
     arr: () => arrangementsTab(ctx, song, arrangements, files, canEdit),
     lyr: () =>
       html`<section class="card card-pad">${song.lyrics ? html`<pre class="lyrics">${song.lyrics}</pre>` : html`<div class="empty">Sin letra. ${canEdit ? 'Agrégala desde Editar.' : ''}</div>`}</section>`,
@@ -73,6 +76,7 @@ export async function songView(el, [id], { ctx }) {
     mount($('#tab', el), tabs[k]());
     if (k === 'arr') bindArrangements(el, ctx, song, arrangements);
     if (k === 'files') bindFiles(el, ctx, song);
+    if (k === 'chart') chartPanel($('#chart-panel', el), ctx, song, arrangements).catch(showError);
   };
   $$('[data-tab]', el).forEach((b) => (b.onclick = () => show(b.dataset.tab)));
   show(tabs[lastTab] ? lastTab : 'arr');
@@ -119,7 +123,7 @@ function arrangementForm(song, a = {}) {
     <div class="grid-3">
       <label class="field"><span>Tonalidad</span><select class="input" name="key"><option value="">—</option>${lib.ALL_KEYS.map((k) => html`<option ${(a.key ?? song.originalKey) === k ? 'selected' : ''}>${k}</option>`)}</select></label>
       <label class="field"><span>BPM</span><input class="input" name="bpm" type="number" inputmode="decimal" value="${a.bpm ?? song.bpm ?? ''}"></label>
-      <label class="field"><span>Compás</span><select class="input" name="timeSig">${lib.TIME_SIGS.map((t) => html`<option ${(a.timeSig || song.timeSig) === t ? 'selected' : ''}>${t}</option>`)}</select></label>
+      <label class="field"><span>Compás</span><select class="input" name="timeSig"><option value="">Sin indicar</option>${lib.TIME_SIGS.map((t) => html`<option ${(a.timeSig || song.timeSig) === t ? 'selected' : ''}>${t}</option>`)}</select></label>
     </div>
     <label class="field"><span>Estructura (separada por comas)</span><textarea class="input" name="structure" rows="2" placeholder="Intro, Verso 1, Coro, Verso 2, Coro, Puente, Coro, Final">${(a.structure || []).join(', ')}</textarea></label>
     <div class="row wrap" style="gap:6px">${lib.SECTION_TYPES.map((s) => html`<button type="button" class="chip" data-sec="${s}">+ ${s}</button>`)}</div>
@@ -201,7 +205,7 @@ function filesTab(song, arrangements, files, canEdit) {
           <select class="input" id="file-arr" style="width:auto;height:34px"><option value="">Toda la canción</option>${arrangements.map((a) => html`<option value="${a.id}">${a.name}</option>`)}</select>
         </div>
         <label class="drop" id="drop">${ic('upload', 22)}<div style="margin-top:6px">Arrastra archivos o toca para elegir</div>
-          <div class="faint small">PDF, MIDI, MusicXML, MP3, WAV, M4A, video o imágenes</div>
+          <div class="faint small">PDF, MIDI, MusicXML, MP3, WAV, M4A, video, imágenes o documentos (Word, TXT)</div>
           <input type="file" id="file-in" multiple accept="${ACCEPT}" hidden></label>
       </div>`
       : ''}
@@ -212,6 +216,7 @@ function filesTab(song, arrangements, files, canEdit) {
             (f) => html`<li class="file-row">${ic(KIND_ICON[f.kind] || 'file-text', 20)}
               <div class="grow"><div class="ellipsis" style="font-weight:500">${f.name}</div>
                 <div class="faint small">${KIND_NAMES[f.kind]} · ${formatBytes(f.size)}${f.arrangementId ? ` · ${arrName(f.arrangementId) || ''}` : ''}</div></div>
+              ${canEdit && ['pdf', 'image', 'document'].includes(f.kind) ? html`<a class="btn sm" href="#/importar?file=${f.id}" title="Leer el archivo y convertirlo en un cifrado editable">${ic('wand-sparkles', 15)}<span class="hide-sm">Reconstruir cifrado</span></a>` : ''}
               ${f.kind === 'pdf' || f.kind === 'image' ? html`<a class="btn sm" href="#/atril/file:${f.id}">${ic('book-open', 15)}<span class="hide-sm">Atril</span></a>` : ''}
               <button class="btn icon ghost sm" data-open="${f.id}" aria-label="Abrir">${ic(f.kind === 'audio' ? 'activity' : 'eye', 16)}</button>
               <button class="btn icon ghost sm" data-dl="${f.id}" data-name="${f.name}" aria-label="Descargar">${ic('download', 16)}</button>
@@ -262,8 +267,10 @@ function bindFiles(el, ctx, song) {
         const blob = await lib.getFileBlob(ctx, b.dataset.dl);
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = b.dataset.name;
+        a.download = b.dataset.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '_');
+        document.body.append(a);
         a.click();
+        a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 30000);
       })
   );
@@ -321,7 +328,7 @@ export async function songFormView(el, [id], { ctx }) {
         <div class="grid-4">
           <label class="field"><span>Tonalidad original</span><select class="input" name="originalKey"><option value="">—</option>${lib.ALL_KEYS.map((k) => html`<option ${song.originalKey === k ? 'selected' : ''}>${k}</option>`)}</select></label>
           <label class="field"><span>BPM</span><input class="input" name="bpm" type="number" inputmode="decimal" min="20" max="320" value="${v('bpm')}"></label>
-          <label class="field"><span>Compás</span><select class="input" name="timeSig">${lib.TIME_SIGS.map((t) => html`<option ${song.timeSig === t ? 'selected' : ''}>${t}</option>`)}</select></label>
+          <label class="field"><span>Compás</span><select class="input" name="timeSig"><option value="">Sin indicar</option>${lib.TIME_SIGS.map((t) => html`<option ${song.timeSig === t ? 'selected' : ''}>${t}</option>`)}</select></label>
           <label class="field"><span>Duración (mm:ss)</span><input class="input" name="durationSec" placeholder="4:30" value="${song.durationSec != null ? fmtDuration(song.durationSec) : ''}"></label>
         </div>
         <div class="grid-2">

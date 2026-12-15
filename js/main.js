@@ -12,9 +12,11 @@ import { welcomeView } from './views/welcome.js';
 import { homeView } from './views/home.js';
 import { libraryView } from './views/library.js';
 import { songView, songFormView } from './views/song.js';
+import { importerView } from './views/importer.js';
 import { teamView } from './views/team.js';
 import { settingsView } from './views/settings.js';
 import { standListView, standView, closeStand } from './views/stand.js';
+import { chartEditorView, chartStageView } from './views/chart.js';
 
 const root = document.getElementById('root');
 export const app = { user: null, ctx: null };
@@ -31,8 +33,11 @@ const ROUTES = [
   [/^\/$/, homeView, 'Inicio'],
   [/^\/biblioteca$/, libraryView, 'Biblioteca'],
   [/^\/cancion\/nueva$/, songFormView, 'Nueva canción'],
+  [/^\/importar$/, importerView, 'Importar canción'],
   [/^\/cancion\/([\w-]+)\/editar$/, songFormView, 'Editar canción'],
   [/^\/cancion\/([\w-]+)$/, songView, 'Canción'],
+  [/^\/cancion\/([\w-]+)\/cifrado\/([\w-]+)$/, chartEditorView, 'Editor de cifrado'],
+  [/^\/cifrado\/([\w-]+)$/, chartStageView, 'Cifrado', { bare: true }],
   [/^\/equipo$/, teamView, 'Equipo'],
   [/^\/atril$/, standListView, 'Music Stand'],
   [/^\/atril\/([\w:%-]+)$/, standView, 'Atril', { bare: true }],
@@ -84,7 +89,7 @@ export async function render() {
     }
     leaveBare();
     if (!(await shell(title, pathOnly, seq))) return;
-    await view($('#view'), m.slice(1), app);
+    await view($('#view'), [...m.slice(1), query], app);
   } catch (e) {
     showError(e);
   }
@@ -102,7 +107,7 @@ async function shell(title, path, seq) {
   if (seq !== renderSeq) return false;
   const unread = notes.filter((n) => !n.read).length;
   const items = NAV.filter((n) => !n.module || can(ctx.membership, ctx.church, n.module, LEVEL.view));
-  const active = (n) => (n.path === '/' ? path === '/' : path.startsWith(n.path) || (n.path === '/biblioteca' && path.startsWith('/cancion')));
+  const active = (n) => (n.path === '/' ? path === '/' : path.startsWith(n.path) || (n.path === '/biblioteca' && (path.startsWith('/cancion') || path.startsWith('/importar'))));
 
   mount(
     root,

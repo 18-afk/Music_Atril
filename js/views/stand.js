@@ -4,6 +4,8 @@ import * as annotations from '../stand/annotations.js';
 import * as ink from '../stand/ink.js';
 import { DocRenderer } from '../stand/render.js';
 import * as lib from '../library/songs.js';
+import { listAll as listCharts } from '../chords/charts.js';
+import * as db from '../core/db.js';
 import { can, LEVEL } from '../core/permissions.js';
 import { html, ic, mount, $, $$, modal, confirmDialog, formData, toast, showError, esc } from '../ui/dom.js';
 import { go } from '../main.js';
@@ -29,6 +31,15 @@ const pref = {
 
 export async function standListView(el, _p, { ctx }) {
   const list = await docs.listDocs(ctx);
+  // Los cifrados también se abren en el atril.
+  if (can(ctx.membership, ctx.church, 'library', LEVEL.view)) {
+    for (const c of await listCharts(ctx)) {
+      const song = await db.get('songs', c.songId);
+      const arr = await db.get('arrangements', c.arrangementId);
+      list.push({ id: c.id, chart: true, name: `Cifrado ${c.instrument || 'general'}${arr && arr.name !== 'Original' ? ` · ${arr.name}` : ''}`, songTitle: song?.title || '', songKey: arr?.key || c.key, kind: 'chart' });
+    }
+    list.sort((a, b) => a.songTitle.localeCompare(b.songTitle, 'es') || a.name.localeCompare(b.name, 'es'));
+  }
   const canImport = can(ctx.membership, ctx.church, 'library', LEVEL.edit);
   const canOrganize = can(ctx.membership, ctx.church, 'stand', LEVEL.edit);
   let q = '';
@@ -60,13 +71,13 @@ export async function standListView(el, _p, { ctx }) {
       box,
       html`<ul class="list">${rows.map(
         (d) => html`<li>
-          <a class="li-link" href="#/atril/${d.id}">
-            <span class="doc-ic">${ic(d.kind === 'image' ? 'image' : 'book-open', 18)}</span>
+          <a class="li-link" href="${d.chart ? `#/cifrado/${d.id}` : `#/atril/${d.id}`}">
+            <span class="doc-ic">${ic(d.chart ? 'music-4' : d.kind === 'image' ? 'image' : 'book-open', 18)}</span>
             <span class="grow"><div class="ellipsis" style="font-weight:600">${d.name}${d.duplicatedFrom ? html` <span class="tag">copia</span>` : ''}</div>
               <div class="faint small ellipsis">${d.songTitle}${d.pages ? ` · ${d.pages.length} pág.` : ''}</div></span>
             ${d.songKey ? html`<span class="key-badge hide-sm">${d.songKey}</span>` : ''}
           </a>
-          ${canOrganize && !docs.isDefaultDoc(d.id) ? html`<button class="btn icon ghost sm danger" data-del="${d.id}" aria-label="Eliminar copia">${ic('trash-2', 16)}</button>` : ''}
+          ${canOrganize && !d.chart && !docs.isDefaultDoc(d.id) ? html`<button class="btn icon ghost sm danger" data-del="${d.id}" aria-label="Eliminar copia">${ic('trash-2', 16)}</button>` : ''}
         </li>`
       )}</ul>`
     );

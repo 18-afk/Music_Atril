@@ -1,3 +1,7 @@
 pdfjs/  PDF.js 6.5.438 (Mozilla Foundation) — Apache License 2.0, ver pdfjs/LICENSE.
         Incluye cmaps, standard_fonts (Foxit/Liberation), wasm (OpenJPEG, JBIG2, QCMS, QuickJS) con sus licencias en pdfjs/wasm/ y pdfjs/standard_fonts/.
 js/ui/icons.js  Íconos de Lucide — ISC License.
+chords-db/  Posiciones de acordes de guitarra de chords-db (tombatossals) — MIT License.
+tesseract/  Tesseract.js 7.0.0 y tesseract.js-core 7.0.0 (OCR) — Apache License 2.0, ver tesseract/LICENSE-tesseract.js.md y tesseract/core/LICENSE.
+            Idiomas spa y eng (4.0.0_best_int) de @tesseract.js-data — Apache License 2.0 (tessdata de Google).
+fflate/     fflate 0.8.4 (descompresión ZIP para leer .docx) — MIT License, ver fflate/LICENSE.

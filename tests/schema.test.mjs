@@ -112,6 +112,24 @@ test('atril: anotaciones personales privadas, compartidas solo con permiso', asy
   assert.equal((await as(B, 'select id from annotations')).length, 0, 'otra iglesia no ve nada');
 });
 
+test('cifrados: por iglesia, uno por instrumento y arreglo, sin mezclar iglesias', async () => {
+  const [arr] = await as(A, 'select id from arrangements where song_id = $1 order by created_at limit 1', [song1]);
+  const [ch] = await as(A, `insert into charts (church_id, song_id, arrangement_id, instrument, source, key, origin)
+    values ($1, $2, $3, 'Piano', '[G]Hola', '', '{"format":"pdf","method":"ocr","pending":1}') returning id, version`, [church1, song1, arr.id]);
+  assert.equal(ch.version, 1);
+  await assert.rejects(as(A, `insert into charts (church_id, song_id, arrangement_id, instrument) values ($1, $2, $3, 'piano')`, [church1, song1, arr.id]), /duplicate|unique/);
+  await assert.rejects(as(A, `insert into charts (church_id, song_id, arrangement_id, key) values ($1, $2, $3, 'H')`, [church1, song1, arr.id]), /check/);
+  await assert.rejects(as(A, `insert into charts (church_id, song_id, arrangement_id, source) values ($1, $2, $3, repeat('x', 200001))`, [church1, song1, arr.id]), /check/);
+  assert.equal((await as(B, 'select id from charts')).length, 0, 'otra iglesia no ve cifrados');
+  await assert.rejects(as(B, `insert into charts (church_id, song_id, arrangement_id) values ($1, $2, $3)`, [church2, song1, arr.id]), /row-level security|violates/);
+  const [up] = await as(A, `update charts set source = '[D]Hola', version = version + 1 where id = $1 returning version`, [ch.id]);
+  assert.equal(up.version, 2);
+  // Compás sin indicar (importaciones que no lo dicen) y documentos como archivo.
+  await as(A, `update songs set time_sig = '', version = version + 1 where id = $1`, [song1]);
+  await assert.rejects(as(A, `update songs set time_sig = '4', version = version + 1 where id = $1`, [song1]), /check/);
+  await as(A, `insert into files (church_id, song_id, kind, name, size, storage_path) values ($1, $2, 'document', 'cifrado.docx', 10, 'x')`, [church1, song1]);
+});
+
 test('siempre queda al menos un administrador', async () => {
   await assert.rejects(as(A, `update memberships set roles = '{musico}' where user_id = $1 and church_id = $2`, [A, church1]), /al menos un administrador/);
   await as(A, `delete from churches where id = $1`, [church1]);

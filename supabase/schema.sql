@@ -63,7 +63,7 @@ create table if not exists public.songs (
   duration_sec int check (duration_sec >= 0),
   original_key text not null default '' check (original_key ~ '^([A-G](#|b)?m?)?$'),
   bpm numeric(5,1) check (bpm between 20 and 320),
-  time_sig text not null default '4/4' check (time_sig ~ '^\d{1,2}/(2|4|8|16)$'),
+  time_sig text not null default '4/4' check (time_sig ~ '^(\d{1,2}/(2|4|8|16))?$'),  -- '' = sin indicar
   category text not null default '',
   tags text[] not null default '{}',
   description text not null default '',
@@ -86,7 +86,7 @@ create table if not exists public.arrangements (
   name text not null check (length(trim(name)) > 0),
   key text not null default '' check (key ~ '^([A-G](#|b)?m?)?$'),
   bpm numeric(5,1) check (bpm between 20 and 320),
-  time_sig text not null default '4/4',
+  time_sig text not null default '4/4' check (time_sig ~ '^(\d{1,2}/(2|4|8|16))?$'),
   structure text[] not null default '{}',
   notes text not null default '',
   version int not null default 1,
@@ -100,7 +100,7 @@ create table if not exists public.files (
   church_id uuid not null references public.churches(id) on delete cascade,
   song_id uuid not null references public.songs(id) on delete cascade,
   arrangement_id uuid references public.arrangements(id) on delete cascade,
-  kind text not null check (kind in ('pdf','midi','musicxml','audio','video','image')),
+  kind text not null check (kind in ('pdf','midi','musicxml','audio','video','image','document')),
   name text not null,
   mime text not null default '',
   size bigint not null check (size > 0),
@@ -400,6 +400,40 @@ create policy annotations_write on public.annotations for all
       or (scope = 'shared' and public.level(church_id, 'stand') >= 2))
   with check ((scope = 'personal' and user_id = auth.uid() and public.level(church_id, 'stand') >= 1)
       or (scope = 'shared' and public.level(church_id, 'stand') >= 2));
+
+-- ---------- Cifrados (fase 4) ----------
+-- Un cifrado por arreglo e instrumento. source está en formato ChordPro (ver js/chords/chordpro.js).
+-- origin: de qué archivo se importó y cuántos puntos quedaron sin revisar.
+create table if not exists public.charts (
+  id uuid primary key default gen_random_uuid(),
+  church_id uuid not null references public.churches(id) on delete cascade,
+  song_id uuid not null references public.songs(id) on delete cascade,
+  arrangement_id uuid not null references public.arrangements(id) on delete cascade,
+  instrument text not null default '' check (length(instrument) <= 40),
+  source text not null default '' check (length(source) <= 200000),
+  key text not null default '' check (key ~ '^([A-G](#|b)?m?)?$'),
+  style jsonb not null default '{}' check (jsonb_typeof(style) = 'object'),
+  origin jsonb check (origin is null or jsonb_typeof(origin) = 'object'),
+  version int not null default 1,
+  created_by uuid not null default auth.uid(),
+  updated_by uuid not null default auth.uid(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists charts_song on public.charts(song_id);
+create unique index if not exists charts_arrangement_instrument on public.charts(arrangement_id, lower(instrument));
+
+drop trigger if exists charts_version on public.charts;
+create trigger charts_version before update on public.charts for each row execute function public.bump_version();
+
+alter table public.charts enable row level security;
+drop policy if exists charts_select on public.charts;
+create policy charts_select on public.charts for select using (public.level(church_id, 'library') >= 1);
+drop policy if exists charts_write on public.charts;
+create policy charts_write on public.charts for all using (public.level(church_id, 'library') >= 2)
+  with check (public.level(church_id, 'library') >= 2
+              and exists (select 1 from public.arrangements a
+                          where a.id = arrangement_id and a.song_id = charts.song_id and a.church_id = charts.church_id));
 
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;

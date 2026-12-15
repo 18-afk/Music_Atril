@@ -21,7 +21,7 @@ export async function libraryView(el, _p, { ctx }) {
     html`
     <div class="page-head">
       <div><h1>Biblioteca</h1><p>${total} ${total === 1 ? 'canción' : 'canciones'} en ${ctx.church.name}</p></div>
-      ${canEdit ? html`<a class="btn primary" href="#/cancion/nueva">${ic('plus', 16)}Nueva canción</a>` : ''}
+      ${canEdit ? html`<div class="row"><a class="btn" href="#/importar">${ic('scan-text', 16)}Importar</a><a class="btn primary" href="#/cancion/nueva">${ic('plus', 16)}Nueva canción</a></div>` : ''}
     </div>
     <div class="lib-tools">
       <label class="search">${ic('search', 16)}<input class="input" id="q" type="search" placeholder="Buscar por nombre, autor, artista o etiqueta" value="${state.q}"></label>
@@ -62,7 +62,7 @@ export async function libraryView(el, _p, { ctx }) {
             <td><span class="key-badge">${s.originalKey || '—'}</span></td>
             <td><div class="song-title">${s.title}</div><div class="faint small">${[s.author, s.artist].filter(Boolean).join(' · ') || 'Sin autor'}</div></td>
             <td class="num">${s.bpm ?? '—'}</td>
-            <td class="num hide-sm">${s.timeSig}</td>
+            <td class="num hide-sm">${s.timeSig || '—'}</td>
             <td class="hide-sm muted small">${s.category || '—'}</td>
             <td class="num hide-sm">${s.arrangementCount}</td>
             <td class="num hide-sm">${fmtDuration(s.durationSec)}</td></tr>`

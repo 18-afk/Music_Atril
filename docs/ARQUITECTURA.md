@@ -272,7 +272,42 @@ Ficha de canción con datos, arreglos con estructura, letra, archivos y notas:
 
 ![iPad horizontal, dos páginas](capturas/atril-ipad.jpg)
 
-**8. Editor de canciones (fase 4, pendiente)** — formato tipo ChordPro como estructura real: secciones (Intro, Verso, Coro, Puente…) → líneas → acordes anclados a una posición del texto. Acordes analizados (raíz, calidad, extensiones, bajo) para transponer (D–A–Bm–G → E–B–C♯m–A), elegir sostenidos o bemoles y mostrar cifrado americano, latino o numérico. Vista de edición a la izquierda y vista previa a la derecha; en teléfono, pestañas.
+**8. Cifrados y editor de canciones (fase 4, listo)** — el cifrado se guarda en formato ChordPro (`[Coro]`, `[D]Señor mi [A]Dios`, `| D A |`, `{c: indicación}`) y se analiza a una estructura real: secciones → líneas → acordes anclados a una posición del texto (`js/chords/chordpro.js`). Cada acorde se lee como raíz, calidad, extensiones y bajo (`js/chords/theory.js`), en cifrado americano o latino («Sol7», «Fa#m»; «Do» siempre es C).
+
+- **Un cifrado por arreglo e instrumento** (General, Guitarra, Piano, Bajo…), tabla `charts`.
+- **Ver:** cambiar tono sin tocar el original (− / + o elegir tono), capo con formas, cifrado americano, latino o numérico (Nashville; en menor se numera desde la relativa mayor), sostenidos o bemoles automáticos según la tonalidad, mostrar u ocultar acordes, tamaño de letra, diagramas de guitarra (chords-db) y teclado.
+- **Editor:** texto y vista previa lado a lado; tocar una letra pone un acorde en esa sílaba, tocar un acorde lo cambia o quita; botones de secciones, indicaciones y compases; paleta con los acordes usados y los del tono; transponer el texto guardado; pegar cifrados con acordes arriba de la letra; tipografía, colores y dos columnas.
+- **Atril de cifrado** a pantalla completa con pedales, y en la lista del Music Stand.
+- **Exportar:** imprimir / PDF, ChordPro (.cho), texto con acordes arriba, solo letra.
+
+![Cifrado con diagramas](capturas/cifrado.jpg)
+
+![Editor de cifrado](capturas/cifrado-editor.jpg)
+
+**8b. Importador inteligente de canciones (fase 4, listo)** — `#/importar`, botón «Importar» en Inicio y Biblioteca, y «Reconstruir cifrado» en cada PDF, imagen o documento de una canción.
+
+| Formato | Cómo se lee |
+|---|---|
+| PDF con texto | PDF.js: cada fragmento con su posición; se arman las líneas, se detectan páginas a dos columnas y se guarda la x de cada letra |
+| PDF escaneado | Página sin texto → se dibuja y se pasa por OCR |
+| PNG / JPG / foto | OCR (Tesseract 7, español + inglés, dentro del dispositivo, sin servidor); se guarda la caja y la confianza de cada palabra |
+| Word .docx | ZIP → `word/document.xml` (párrafos, tabulaciones, saltos); se detecta si la letra es monoespaciada |
+| Word .doc (97–2003) | Lector propio de archivo compuesto OLE + tabla de piezas (`js/importer/formats.js`) |
+| TXT / ChordPro | UTF-8, ANSI de Windows o UTF-16; ChordPro se respeta tal cual |
+
+Reconstrucción (`js/importer/analyze.js`): título (rotulado o primera línea, marcado para confirmar), autor, secciones en español, inglés o abreviadas (`VERSO 1`, `Pre Coro:`, `CORO (x2)`, `V2:`, `Bridge`), líneas de acordes (americano, latino, barras, `G-D-Em`), y cada acorde se inserta en la sílaba que queda debajo usando la posición real (x) cuando el documento es PDF u OCR, o la columna cuando es texto monoespaciado. Indicaciones `(Repetir coro)` y créditos (©, CCLI) se separan.
+
+**No se inventa nada:** tono, BPM y compás solo se llenan si el documento los dice («Tono: Sol», «Key: Bm», «Tempo: 68», «♩ = 72», «Compás: 6/8»). Si no, quedan «Sin indicar» y, a lo sumo, se ofrece una sugerencia de tono por los acordes que el usuario debe aceptar. Lo dudoso se marca: título deducido, tono o BPM ilegibles, palabras que parecen acordes pero no lo son (se conservan como nota), lecturas corregidas del OCR («Arn» → Am, «Bh» → Bb), texto poco legible, dos acordes en la misma sílaba, tabulaciones, letra proporcional.
+
+**Revisión antes de guardar:** el original a un lado (páginas del PDF, la foto, o el texto del Word) y el cifrado reconstruido al otro. Se corrigen palabras (texto), se cambian, quitan o **mueven** acordes tocándolos, se renombran o quitan secciones, se añaden secciones e indicaciones, y se completan tono, BPM, compás y categoría. Cada punto dudoso tiene «Ver» y «Listo». Al guardar se elige canción nueva o existente, arreglo (o uno nuevo) e instrumento; el archivo original queda en la canción y el cifrado guarda de dónde salió (`origin`).
+
+Límites honestos: el OCR funciona bien con fotos nítidas y de frente; letra manuscrita o fotos torcidas dan más puntos a revisar. Los .rtf no se leen todavía. Un .docx con letra proporcional alineada con espacios da posiciones aproximadas (se avisa).
+
+![Revisión de importación (PDF)](capturas/importar-pdf.jpg)
+
+![Revisión de importación (foto con OCR)](capturas/importar-foto.jpg)
+
+Pendiente de esta fase: editor de partituras en pentagrama («crear partituras»). Las partituras se usan hoy como PDF o imagen en el atril.
 
 **9. Reproductor de ensayos (fase 5, pendiente)** — línea de tiempo con forma de onda y secciones de colores; transporte (reproducir, pausa, ±5 s, loop A-B, repetir sección); velocidad 50–120 % sin cambiar tono; metrónomo y cuenta regresiva; afinador. Multitrack: una tira por pista con volumen, silencio, solo y paneo; "Mi mezcla" guardada por usuario.
 
@@ -290,8 +325,8 @@ Teléfono (inicio, biblioteca, canción):
 | 2 | Biblioteca, canciones, arreglos, archivos, buscador | **Listo** (almacenamiento local) |
 | — | Conexión a Supabase: Auth por correo, sincronización, Storage | Esquema SQL listo y probado; falta crear el proyecto Supabase |
 | 3 | Lector PDF, anotaciones, Music Stand, pedales | **Listo** |
-| 4 | Editor de letras y acordes, transposición, cifrados | Siguiente |
-| 5 | Reproductor, metrónomo, afinador, multitrack, mezclas | Pendiente |
+| 4 | Editor de letras y acordes, transposición, cifrados, importador inteligente | **Listo** (falta editor de partituras en pentagrama) |
+| 5 | Reproductor, metrónomo, afinador, multitrack, mezclas | Siguiente |
 | 6 | Calendario, servicios, repertorios, equipos, disponibilidad | Pendiente |
 | 7 | Sincronización en vivo (Supabase Realtime), modo escenario, señales | Pendiente |
 | 8 | Producción, multitracks, pantallas de proyección | Pendiente |

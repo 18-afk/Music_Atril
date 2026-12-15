@@ -9,6 +9,7 @@ import { LEVEL, assertCan } from '../core/permissions.js';
 import { log, notifyChurch } from '../core/activity.js';
 import { validateFile } from './files.js';
 import { purgeForFiles } from '../stand/docs.js';
+import { purgeCharts } from '../chords/charts.js';
 
 export class LibraryError extends Error {
   constructor(msg) {
@@ -48,7 +49,8 @@ function cleanBpm(v) {
 }
 
 function cleanTimeSig(v) {
-  if (!v) return '4/4';
+  if (v == null) return '4/4';
+  if (v === '') return ''; // sin indicar (por ejemplo, un cifrado importado que no lo dice)
   const s = String(v).trim();
   if (!/^\d{1,2}\/(2|4|8|16)$/.test(s)) throw new LibraryError('Compás no válido (ejemplo: 4/4, 6/8).');
   return s;
@@ -193,6 +195,7 @@ export async function deleteSong(ctx, id) {
     files.forEach((f) => x.del('files', f.id));
   });
   await purgeForFiles(files.map((f) => f.id));
+  await purgeCharts({ songId: id });
   await log(ctx, 'delete', 'song', id, song.title);
   emit('library');
 }
@@ -292,6 +295,7 @@ export async function deleteArrangement(ctx, id) {
     files.forEach((f) => x.del('files', f.id));
   });
   await purgeForFiles(files.map((f) => f.id));
+  await purgeCharts({ arrangementId: id });
   await log(ctx, 'delete', 'arrangement', id, arr.name);
   emit('library');
 }
@@ -323,6 +327,12 @@ export async function addFile(ctx, songId, file, { arrangementId = null } = {}) 
   await log(ctx, 'upload', 'file', row.id, row.name);
   emit('library');
   const { blob, ...meta } = row;
+  return meta;
+}
+
+export async function getFileMeta(ctx, id) {
+  assertCan(ctx, 'library', LEVEL.view);
+  const { blob, ...meta } = inChurch(ctx, await db.get('files', id), 'Archivo no encontrado.');
   return meta;
 }
 
