@@ -39,19 +39,36 @@ export function sectionType(label) {
   return 'custom';
 }
 
-const BAR_TOKEN = /^(\||\|\||\|:|:\||%|x\d+|\(x\d+\)|\/|-|\.|N\.?C\.?)$/i;
+const BAR_TOKEN = /^(\|+:?|:?\|+|%|x\d+|\d+x|\(x?\d+x?\)|\/+|-+|–|\.+|\*|\(|\)|N\.?C\.?)$/i;
 
-/** ¿Es una línea solo de acordes (con barras de compás, repeticiones)? */
+/** Acorde dentro de una palabra de una línea de acordes: «G», «(G)», «[G]», «G*», «(Bb/D)». */
+export function chordInToken(tok) {
+  const bare = tok.replace(/^[[(]+|[\])*'’,]+$/g, '');
+  return bare && parseChord(bare) ? bare : null;
+}
+
+/** ¿Es una línea solo de acordes (con barras de compás, paréntesis, repeticiones)? */
 export function isChordLine(line) {
   const toks = line.trim().split(/\s+/).filter(Boolean);
   if (!toks.length) return false;
   let chords = 0;
+  let other = 0;
   for (const t of toks) {
-    const bare = t.replace(/^\[|\]$/g, '');
-    if (parseChord(bare)) chords++;
-    else if (!BAR_TOKEN.test(t)) return false;
+    if (chordInToken(t)) chords++;
+    else if (BAR_TOKEN.test(t)) continue;
+    else other++;
   }
-  return chords > 0;
+  // Casi toda la línea son acordes: un símbolo suelto («G (», «→») no la convierte en letra.
+  if (!chords) return false;
+  if (!other) return true;
+  const odd = toks.find((t) => !chordInToken(t) && !BAR_TOKEN.test(t));
+  return chords >= 3 && other === 1 && toks.length >= 4 && !odd.startsWith('[') && !/[a-záéíóúñ]{3,}/i.test(odd);
+}
+
+/** Línea de ritmo o rasgueo: solo «/ . | - x %» y espacios (ej. «/ . . / . . . .»). */
+export function isRhythmLine(line) {
+  const t = line.trim();
+  return t.length >= 3 && /^[\/\\.|\-–x%:·•*↓↑\s]+$/i.test(t) && /[\/.↓↑]/.test(t) && !/^[-–]+$/.test(t);
 }
 
 /**
@@ -117,15 +134,18 @@ export function parse(source) {
     }
 
     ensure(lineStart);
+    if (isRhythmLine(line)) {
+      cur.lines.push({ kind: 'rhythm', start: lineStart, text: line });
+      continue;
+    }
     if (isChordLine(line)) {
       const tokens = [];
       const re = /\S+/g;
       let m;
       while ((m = re.exec(line))) {
-        const bare = m[0].replace(/^\[|\]$/g, '');
-        const chord = parseChord(bare);
-        if (chord) used.add(bare);
-        tokens.push({ text: m[0], chord: chord ? bare : null, start: lineStart + m.index });
+        const chord = chordInToken(m[0]);
+        if (chord) used.add(chord);
+        tokens.push({ text: m[0], chord, start: lineStart + m.index, col: m.index });
       }
       cur.lines.push({ kind: 'chords', start: lineStart, tokens });
       continue;
@@ -149,7 +169,15 @@ export function parse(source) {
     segments.push({ ...(pending || { chord: null }), text: line.slice(last), textStart: lineStart + last });
     cur.lines.push({ kind: 'lyrics', start: lineStart, segments: segments.filter((s) => s.chord || s.annotation || s.text) });
   }
-  for (const s of sections) while (s.lines.length && s.lines[s.lines.length - 1].kind === 'blank') s.lines.pop();
+  for (const s of sections) {
+    while (s.lines.length && s.lines[s.lines.length - 1].kind === 'blank') s.lines.pop();
+    // Acordes sobre una línea de ritmo: se dibujan en columnas exactas para que cada «/» quede bajo su acorde.
+    s.lines.forEach((l, i) => {
+      if (l.kind === 'chords' && (s.lines[i + 1]?.kind === 'rhythm' || s.lines[i - 1]?.kind === 'rhythm')) l.aligned = true;
+    });
+    if (!meta.capo) for (const l of s.lines) if (l.kind === 'comment' && /^capo(traste)?\s*:?\s*(\d{1,2})\b/i.test(l.text)) meta.capo = l.text.match(/(\d{1,2})/)[1];
+  }
+  if (meta.capo) meta.capo = Math.max(0, Math.min(11, parseInt(meta.capo, 10) || 0)) || undefined;
   return { meta, sections: sections.filter((s) => s.lines.length || s.type !== 'none'), chords: used };
 }
 
@@ -176,8 +204,8 @@ export function transposeSource(source, semis, { key = '', spelling = 'auto' } =
         const re = /\S+/g;
         let m;
         while ((m = re.exec(line))) {
-          const bare = m[0].replace(/^\[|\]$/g, '');
-          const c = parseChord(bare);
+          const bare = chordInToken(m[0]);
+          const c = bare && parseChord(bare);
           const word = c ? m[0].replace(bare, formatChord(c, opts)) : m[0];
           const col = out.length ? Math.max(m.index, out.length + 1) : m.index;
           out = out.padEnd(col, ' ') + word;
@@ -208,7 +236,7 @@ export function fromChordsOverLyrics(text) {
       out.push(`[${label}]`);
       continue;
     }
-    if (isChordLine(line) && next != null && next.trim() && !isChordLine(next) && !/^\[.*\]$/.test(next.trim())) {
+    if (isChordLine(line) && next != null && next.trim() && !isChordLine(next) && !isRhythmLine(next) && !/^\[.*\]$/.test(next.trim())) {
       const chords = [];
       const re = /\S+/g;
       let m;
@@ -247,7 +275,15 @@ export function toChordsOverLyrics(model, fmt = (c) => c) {
     for (const l of s.lines) {
       if (l.kind === 'blank') out.push('');
       else if (l.kind === 'comment') out.push(`(${l.text})`);
-      else if (l.kind === 'chords') out.push(l.tokens.map((t) => (t.chord ? t.text.replace(t.chord, fmt(t.chord)) : t.text)).join(' '));
+      else if (l.kind === 'rhythm') out.push(l.text.replace(/\s+$/, ''));
+      else if (l.kind === 'chords') {
+        let line = '';
+        for (const t of l.tokens) {
+          const w = t.chord ? t.text.replace(t.chord, fmt(t.chord)) : t.text;
+          line = line.padEnd(l.aligned ? Math.max(t.col, line.length ? line.length + 1 : 0) : line.length ? line.length + 1 : 0, ' ') + w;
+        }
+        out.push(line);
+      }
       else {
         let top = '';
         let bottom = '';

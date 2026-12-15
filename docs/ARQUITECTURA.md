@@ -279,6 +279,9 @@ Ficha de canción con datos, arreglos con estructura, letra, archivos y notas:
 - **Editor:** texto y vista previa lado a lado; tocar una letra pone un acorde en esa sílaba, tocar un acorde lo cambia o quita; botones de secciones, indicaciones y compases; paleta con los acordes usados y los del tono; transponer el texto guardado; pegar cifrados con acordes arriba de la letra; tipografía, colores y dos columnas.
 - **Atril de cifrado** a pantalla completa con pedales, y en la lista del Music Stand.
 - **Exportar:** imprimir / PDF, ChordPro (.cho), texto con acordes arriba, solo letra.
+- **Líneas de ritmo** (`/ . . / . .`, `↓ ↑`) se guardan como su propio tipo y los acordes de la línea de al lado quedan alineados columna por columna (también al transponer). Acordes entre paréntesis, `//`, `2x` cuentan como línea de acordes.
+- **Capo del documento** (`{capo: 4}` o un comentario «Capo 4»): botón «Capo 4: como se toca» / «Como suena» en el panel y en el atril.
+- **Líneas largas** se achican solo lo necesario para caber en la pantalla del teléfono, sin cortarse.
 
 ![Cifrado con diagramas](capturas/cifrado.jpg)
 
@@ -296,6 +299,8 @@ Ficha de canción con datos, arreglos con estructura, letra, archivos y notas:
 | TXT / ChordPro | UTF-8, ANSI de Windows o UTF-16; ChordPro se respeta tal cual |
 
 Reconstrucción (`js/importer/analyze.js`): título (rotulado o primera línea, marcado para confirmar), autor, secciones en español, inglés o abreviadas (`VERSO 1`, `Pre Coro:`, `CORO (x2)`, `V2:`, `Bridge`), líneas de acordes (americano, latino, barras, `G-D-Em`), y cada acorde se inserta en la sílaba que queda debajo usando la posición real (x) cuando el documento es PDF u OCR, o la columna cuando es texto monoespaciado. Indicaciones `(Repetir coro)` y créditos (©, CCLI) se separan.
+
+**Dos caminos para PDF y fotos:** «Ver tal cual en el atril» (se guarda en la canción y se abre como hoja, con anotaciones) o «Convertir en canción editable». En la revisión, la pestaña **Por línea** muestra el tipo de cada línea (título, sección, acordes, ritmo, letra, indicación, ignorar) y se corrige con un toque; el cifrado se vuelve a armar con esa corrección.
 
 **No se inventa nada:** tono, BPM y compás solo se llenan si el documento los dice («Tono: Sol», «Key: Bm», «Tempo: 68», «♩ = 72», «Compás: 6/8»). Si no, quedan «Sin indicar» y, a lo sumo, se ofrece una sugerencia de tono por los acordes que el usuario debe aceptar. Lo dudoso se marca: título deducido, tono o BPM ilegibles, palabras que parecen acordes pero no lo son (se conservan como nota), lecturas corregidas del OCR («Arn» → Am, «Bh» → Bb), texto poco legible, dos acordes en la misma sílaba, tabulaciones, letra proporcional.
 

@@ -2,7 +2,7 @@
 import * as charts from '../chords/charts.js';
 import * as cp from '../chords/chordpro.js';
 import * as T from '../chords/theory.js';
-import { chartHTML, styleVars } from '../chords/render.js';
+import { chartHTML, styleVars, fitLines } from '../chords/render.js';
 import { guitarShapes, guitarSVG, pianoSVG, notesLabel } from '../chords/diagrams.js';
 import * as lib from '../library/songs.js';
 import { can, LEVEL } from '../core/permissions.js';
@@ -42,10 +42,22 @@ function displayState(chart, arrangement) {
 }
 
 /** Opciones de formato para un cifrado según la vista. */
-function formatOpts(chart, st, vp) {
-  const semis = T.semitonesBetween(chart.key, st.key) - st.capo;
-  const shapeKey = st.capo ? T.transposeKey(st.key, -st.capo, 'auto') : st.key;
+// docCapo: capo que indica el propio cifrado ({capo: 4} o «Capo 4»). Con st.sound se ven
+// los acordes como suenan (formas + capo); sin él, como se tocan (tal cual está escrito).
+function formatOpts(chart, st, vp, docCapo = 0) {
+  const extra = st.sound && docCapo ? docCapo : 0;
+  const semis = T.semitonesBetween(chart.key, st.key) - st.capo + extra;
+  let shapeKey = st.capo ? T.transposeKey(st.key, -st.capo, 'auto') : st.key;
+  if (extra && shapeKey) shapeKey = T.transposeKey(shapeKey, extra, 'auto');
   return { semis, key: shapeKey || chart.key, spelling: vp.spelling, notation: vp.notation, showChords: vp.showChords };
+}
+
+function capoToggle(docCapo, st, key) {
+  if (!docCapo) return '';
+  const sounding = key ? T.transposeKey(key, docCapo, 'auto') : '';
+  return html`<span class="seg-toggle" role="group" aria-label="Capo ${docCapo}">
+    <button class="${st.sound ? '' : 'on'}" data-sound="0" title="Las formas que se tocan con capo ${docCapo}">Capo ${docCapo}: como se toca</button>
+    <button class="${st.sound ? 'on' : ''}" data-sound="1" title="Los acordes reales que suenan">Como suena${sounding ? ` (${sounding})` : ''}</button></span>`;
 }
 
 function keyOptions(chart, current) {
@@ -112,8 +124,9 @@ export async function chartPanel(el, ctx, song, arrangements, state = {}) {
   }
 
   const st = displayState(chart, arr);
-  const opts = formatOpts(chart, st, vp);
   const model = cp.parse(chart.source);
+  const docCapo = model.meta.capo || 0;
+  const opts = formatOpts(chart, st, vp, docCapo);
   const style = { ...chart.style, size: chart.style.size + vp.sizeDelta };
   const semis = T.semitonesBetween(chart.key, st.key);
 
@@ -148,6 +161,7 @@ export async function chartPanel(el, ctx, song, arrangements, state = {}) {
     <section class="card chart-card">
       <div class="chart-meta">
         <span class="key-badge">${st.key || '—'}</span>
+        ${capoToggle(docCapo, st, st.key)}
         ${semis ? html`<span class="faint small">escrito en ${chart.key}, transpuesto ${semis > 0 ? '+' : ''}${semis}</span>` : ''}
         ${st.capo ? html`<span class="tag">Capo ${st.capo} · formas de ${T.transposeKey(st.key, -st.capo)}</span>` : ''}
         ${arr.bpm ? html`<span class="num">${arr.bpm} BPM</span>` : ''}${arr.timeSig || song.timeSig ? html`<span class="num">${arr.timeSig || song.timeSig}</span>` : ''}
@@ -157,6 +171,8 @@ export async function chartPanel(el, ctx, song, arrangements, state = {}) {
     </section>`
   );
   diagramsHTML(model, opts, vp.diagrams).then((h) => ($('#diags', el).innerHTML = h));
+  fitLines($('.chart-card .chart', el));
+  $$('[data-sound]', el).forEach((b) => (b.onclick = () => ((st.sound = b.dataset.sound === '1'), rerender())));
   bindPick();
 
   const setKey = (k) => {
@@ -392,6 +408,7 @@ export async function chartEditorView(el, [songId, chartId], { ctx }) {
     const model = cp.parse(source);
     preview.setAttribute('style', styleVars(style));
     preview.innerHTML = chartHTML(model, { key, notation: 'american', spelling: 'auto', editable: true });
+    fitLines(preview);
     const unknown = [];
     for (const s of model.sections) for (const l of s.lines) if (l.kind === 'lyrics') for (const g of l.segments) if (g.annotation) unknown.push(g.annotation);
     $('#warn', el).textContent = unknown.length ? `No reconozco como acorde: ${[...new Set(unknown)].map((u) => `[${u}]`).join(', ')} (se muestra como nota).` : '';
@@ -653,8 +670,9 @@ export async function chartStageView(root, [chartId], { ctx }) {
 
   const paint = () => {
     const vp = viewPrefs();
-    const opts = formatOpts(chart, st, vp);
     const model = cp.parse(chart.source);
+    const docCapo = model.meta.capo || 0;
+    const opts = formatOpts(chart, st, vp, docCapo);
     mount(
       root,
       html`<div class="stand chart-stage" data-color="normal">
@@ -662,7 +680,8 @@ export async function chartStageView(root, [chartId], { ctx }) {
           <a class="btn icon ghost" href="#/cancion/${song.id}" aria-label="Salir">${ic('chevron-left', 20)}</a>
           <div class="stand-title"><b class="ellipsis">${song.title}</b><span class="faint small ellipsis">${[arr.name, chart.instrument || 'General', arr.bpm ? `${arr.bpm} BPM` : '', arr.timeSig].filter(Boolean).join(' · ')}</span></div>
           <div class="stand-tools">
-            <select class="input" id="sk" style="width:auto;height:34px">${keyOptions(chart, st.key)}</select>
+            ${docCapo ? html`<button class="btn sm ${st.sound ? 'primary' : ''}" id="ssound" title="Capo ${docCapo}: alternar entre como se toca y como suena">${st.sound ? 'Suena' : `Capo ${docCapo}`}</button>` : ''}
+            ${chart.key ? html`<select class="input" id="sk" style="width:auto;height:34px">${keyOptions(chart, st.key)}</select>` : ''}
             <select class="input hide-xs" id="sn" style="width:auto;height:34px">
               <option value="american" ${vp.notation === 'american' ? 'selected' : ''}>Americano</option>
               <option value="latin" ${vp.notation === 'latin' ? 'selected' : ''}>Latino</option>
@@ -677,7 +696,9 @@ export async function chartStageView(root, [chartId], { ctx }) {
       </div>`
     );
     const sc = $('#scroll', root);
-    $('#sk', root).onchange = (e) => ((st.key = e.target.value), paint());
+    if ($('#sk', root)) $('#sk', root).onchange = (e) => ((st.key = e.target.value), paint());
+    if ($('#ssound', root)) $('#ssound', root).onclick = () => ((st.sound = !st.sound), paint());
+    fitLines($('.stage-chart', root));
     $('#sn', root).onchange = (e) => (saveViewPrefs({ ...viewPrefs(), notation: e.target.value }), paint());
     $('#bigger', root).onclick = () => ((size = Math.min(56, size + 2)), kv.set('ma.chart.stage', size), paint());
     $('#smaller', root).onclick = () => ((size = Math.max(12, size - 2)), kv.set('ma.chart.stage', size), paint());

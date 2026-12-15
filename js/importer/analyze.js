@@ -16,10 +16,10 @@
 //   wconf  [{ start, end, conf }] confianza por palabra (OCR).
 
 import { parseChord, isMinorSuffix, keyPc, noteName } from '../chords/theory.js';
-import { sectionType } from '../chords/chordpro.js';
+import { sectionType, isRhythmLine } from '../chords/chordpro.js';
 
 const TIME_SIG_RE = /^\d{1,2}\/(2|4|8|16)$/;
-const BAR_RE = /^(\|+:?|:?\|+|%|x\d+|\d+x|\(x?\d+x?\)|\/|-+|\.+|N\.?C\.?|\*)$/i;
+const BAR_RE = /^(\|+:?|:?\|+|%|x\d+|\d+x|\(x?\d+x?\)|\/+|-+|\.+|N\.?C\.?|\*|\(+|\)+)$/i;
 const LABEL_WORDS =
   'intro(?:ducci[oó]n)?|verso|verse|estrofa|pre[-\\s]?coro|pre[-\\s]?chorus|post[-\\s]?coro|post[-\\s]?chorus|coro|chorus|estribillo|refr[aá]n|refrain|puente|bridge|interludio|interlude|instrumental|solo|tag|vamp|final|outro|ending|coda';
 const HEADER_RE = new RegExp(
@@ -37,7 +37,7 @@ const PAGE_RE = /^\s*(?:(?:p[aá]g(?:ina)?|page)\.?\s*\d{1,3}(?:\s*(?:\/|de|of)\
 /** Lee una palabra de una línea de acordes. */
 function chordToken(raw) {
   const bare = raw.replace(/^[([]+|[)\]*'’]+$/g, '').replace(/♯/g, '#').replace(/♭/g, 'b');
-  if (bare && parseChord(bare)) return [{ chord: bare, off: raw.indexOf(bare[0]) }];
+  if (bare && parseChord(bare)) return [{ chord: bare, off: raw.indexOf(bare[0]), raw }];
   // «G-D-Em» o «G–D»: varios acordes unidos por guiones.
   if (/[-–]/.test(bare)) {
     const parts = bare.split(/[-–]/);
@@ -79,7 +79,7 @@ export function chordLine(text, { ocr = false } = {}) {
       }
     }
     if (cs) {
-      for (const c of cs) items.push({ col: m.index + c.off, chord: c.chord });
+      for (const c of cs) items.push(c.raw ? { col: m.index, chord: c.chord, text: c.raw.replace(/[*'’,]+$/, '') } : { col: m.index + c.off, chord: c.chord });
       chords += cs.length;
     } else {
       items.push({ col: m.index, unknown: tok });
@@ -94,6 +94,30 @@ export function chordLine(text, { ocr = false } = {}) {
   const sparse = text.trim().length >= 6 && ink / text.trim().length < 0.5;
   if (chordish && (sparse || chords >= unknown.length * 2)) return { items, unknown, fixed, sure: false };
   return null;
+}
+
+/** La persona dijo que es una línea de acordes: se lee todo lo que se pueda como acorde. */
+function forceChordLine(text, ocr) {
+  const r = chordLine(text, { ocr });
+  if (r) return r;
+  const items = [];
+  const unknown = [];
+  const fixed = [];
+  const re = /\S+/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const tok = m[0];
+    if (BAR_RE.test(tok)) items.push({ col: m.index, bar: normBar(tok) });
+    else {
+      const cs = chordToken(tok) || (ocr && ocrFix(tok) ? [{ chord: ocrFix(tok), off: 0 }] : null);
+      if (cs) for (const c of cs) items.push({ col: m.index + c.off, chord: c.chord });
+      else {
+        items.push({ col: m.index, unknown: tok });
+        unknown.push(tok);
+      }
+    }
+  }
+  return { items, unknown, fixed, sure: false };
 }
 
 /** Confusiones típicas del OCR en acordes: «Arn» → Am, «Bh» → Bb, «Cc» → C. */
@@ -301,6 +325,11 @@ export function suggestKey(chordNames) {
 
 // ---------------------------------------------------------------------------
 
+/** «Marcos Witt», «Jesús Adrián Romero y Coalo Zamorano» — no «siempre te alabaré». */
+function looksLikeName(s) {
+  return /^[A-ZÁÉÍÓÚÑ][\wáéíóúñ.'-]*(\s+((y|&|and|de|del|la)\s+)?[A-ZÁÉÍÓÚÑ][\wáéíóúñ.'-]*){0,5}$/.test(String(s).trim());
+}
+
 function isChordPro(text) {
   return /\{\s*(t|title|start_of_\w+|so[cvb])\s*[:}]/i.test(text) || (text.match(/\[[^\]\s]{1,8}\][^\s[]/g) || []).length >= 4;
 }
@@ -309,15 +338,19 @@ function isChordPro(text) {
  * Analiza el documento. Devuelve:
  * { title, artist, key, bpm, timeSig, capo, notes, source, flags, chords, sections, suggestedKey, titleGuessed }
  */
-export function analyze(input, { origin = 'text' } = {}) {
-  const lines = input.map((l) => (typeof l === 'string' ? { text: l } : l)).map((l) => ({
+export function analyze(input, { origin = 'text', types = {} } = {}) {
+  const lines = input.map((l) => (typeof l === 'string' ? { text: l } : l)).map((l, idx) => ({
     ...l,
+    idx,
     text: String(l.text || '').replace(/[   ]/g, ' ').replace(/♯/g, '#').replace(/♭/g, 'b').replace(/\s+$/, ''),
   }));
   const meta = { title: '', artist: '', key: '', bpm: null, timeSig: '', capo: null, notes: [] };
   const flags = [];
   const out = [];
   let titleGuessed = false;
+  // Tipo de cada línea del archivo (para la vista «por línea» del importador).
+  const lineTypes = lines.map((l) => (l.text.trim() ? 'lyrics' : 'blank'));
+  const setType = (l, t) => l && l.idx != null && (lineTypes[l.idx] = t);
 
   // ChordPro ya escrito: se respeta tal cual y solo se leen sus datos.
   const whole = lines.map((l) => l.text).join('\n');
@@ -345,7 +378,7 @@ export function analyze(input, { origin = 'text' } = {}) {
         if (TIME_SIG_RE.test(v)) meta.timeSig = v;
       } else if (k === 'capo') meta.capo = Number(v) || null;
     }
-    return finish(meta, body.join('\n').trim(), flags, false);
+    return finish(meta, body.join('\n').trim(), flags, false, []);
   }
 
   // 1) Datos en el encabezado y créditos.
@@ -358,9 +391,28 @@ export function analyze(input, { origin = 'text' } = {}) {
       body.push(l);
       continue;
     }
-    if (PAGE_RE.test(t)) continue;
+    const forced = types[l.idx];
+    if (forced === 'title') {
+      meta.title = t.replace(/^(?:t[ií]tulo|title)\s*[:\-–]\s*/i, '');
+      setType(l, 'title');
+      continue;
+    }
+    if (forced === 'ignore') {
+      setType(l, 'ignore');
+      continue;
+    }
+    if (forced && forced !== 'meta') {
+      headerZone++;
+      body.push(l);
+      continue;
+    }
+    if (PAGE_RE.test(t)) {
+      setType(l, 'ignore');
+      continue;
+    }
     if (CREDIT_RE.test(t)) {
       meta.notes.push(t);
+      setType(l, 'meta');
       continue;
     }
     const nonEmptyBefore = headerZone;
@@ -368,16 +420,21 @@ export function analyze(input, { origin = 'text' } = {}) {
     const tf = t.match(TITLE_FIELD);
     if (tf && !meta.title) {
       meta.title = tf[1].trim();
+      setType(l, 'title');
       continue;
     }
-    const af = nonEmptyBefore < 8 && t.match(ARTIST_FIELD);
+    let af = nonEmptyBefore < 8 && t.match(ARTIST_FIELD);
+    // «Por …» / «By …» sin dos puntos solo cuenta si lo que sigue parece un nombre («Por Marcos Witt»), no letra.
+    if (af && /^\s*(por|by)\s/i.test(t) && !/^\s*(por|by)\s*:/i.test(t) && !looksLikeName(af[1])) af = null;
     if (af && !chordLine(t) && !meta.artist) {
       meta.artist = af[1].trim();
+      setType(l, 'meta');
       continue;
     }
     if (!chordLine(t) && !sectionHeader(t) && (nonEmptyBefore < 10 || (/[:=]/.test(t) && t.length <= 60))) {
       const r = readMeta(t, meta, flags, 0);
       if (r.found) {
+        setType(l, 'meta');
         // Si sobra texto en las primeras líneas, puede ser el título («Cuán grande es Él — Tono: G»).
         if (r.rest && nonEmptyBefore < 3 && !meta.title && r.rest.length <= 70) {
           meta.title = r.rest.replace(/[-–—:]+$/, '').trim();
@@ -386,6 +443,7 @@ export function analyze(input, { origin = 'text' } = {}) {
         continue;
       }
       if (nonEmptyBefore < 8 && TIME_SIG_RE.test(t.replace(/\s/g, '')) && !meta.timeSig) {
+        setType(l, 'meta');
         meta.timeSig = t.replace(/\s/g, '');
         continue;
       }
@@ -401,7 +459,7 @@ export function analyze(input, { origin = 'text' } = {}) {
       const t = body[i].text.trim();
       if (!t) continue;
       seen++;
-      if (chordLine(t) || sectionHeader(t) || /^\(.*\)$/.test(t)) break;
+      if (types[body[i].idx] || chordLine(t) || isRhythmLine(t) || sectionHeader(t) || /^\(.*\)$/.test(t)) break;
       if (t.length > 70) break;
       let title = t;
       const dash = t.match(/^(.{2,60}?)\s+[-–—]\s+(.{2,50})$/);
@@ -411,12 +469,14 @@ export function analyze(input, { origin = 'text' } = {}) {
       }
       meta.title = title.replace(/^["“«]|["”»]$/g, '');
       titleGuessed = true;
+      setType(body[i], 'title');
       body.splice(i, 1);
       // «Por …» / «By …» en la línea siguiente.
       const nx = body.slice(i).find((b) => b.text.trim());
       if (nx && !meta.artist) {
         const am = nx.text.trim().match(/^(?:por|by|de)\s+(.{2,60})$/i);
-        if (am && !chordLine(nx.text)) {
+        if (am && !chordLine(nx.text) && looksLikeName(am[1])) {
+          setType(nx, 'meta');
           meta.artist = am[1];
           body.splice(body.indexOf(nx), 1);
         }
@@ -437,7 +497,7 @@ export function analyze(input, { origin = 'text' } = {}) {
     if (!cl.unknown.length) {
       let s = '';
       for (const it of cl.items) {
-        const tok = it.chord ?? it.bar;
+        const tok = it.text ?? it.chord ?? it.bar;
         if (!tok) continue;
         const col = Math.max(s.length ? s.length + 1 : 0, it.col - shift);
         s = s.padEnd(col, ' ') + tok;
@@ -477,10 +537,38 @@ export function analyze(input, { origin = 'text' } = {}) {
       if (out.length && out[out.length - 1] !== '') out.push('');
       continue;
     }
+    const forced = types[line.idx];
+    if (forced === 'ignore') {
+      setType(line, 'ignore');
+      continue;
+    }
+    if (forced === 'section') {
+      if (out.length && out[out.length - 1] !== '') out.push('');
+      out.push(`[${trimmed.replace(/^[[(]|[\]):.]+$/g, '').trim()}]`);
+      setType(line, 'section');
+      continue;
+    }
+    if (forced === 'comment') {
+      out.push(`{c: ${trimmed.replace(/^\(|\)$/g, '')}}`);
+      setType(line, 'comment');
+      continue;
+    }
+    // Ritmo / rasgueo («/ . . / . . . .»): se conserva tal cual, con sus columnas.
+    if (forced === 'rhythm' || (!forced && isRhythmLine(t))) {
+      out.push(t.replace(/\s+$/, ''));
+      setType(line, 'rhythm');
+      continue;
+    }
+    if (forced === 'lyrics') {
+      out.push(trimmed);
+      setType(line, 'lyrics');
+      continue;
+    }
 
     // Encabezado de sección (con o sin acordes en la misma línea).
-    const h = sectionHeader(t);
+    const h = forced === 'chords' ? null : sectionHeader(t);
     if (h) {
+      setType(line, 'section');
       if (out.length && out[out.length - 1] !== '') out.push('');
       if (h.guessed) flags.push({ line: out.length, kind: 'section', msg: `«${trimmed}» parece el número de una estrofa; se tomó como ${h.label}.` });
       out.push(`[${h.label}]`);
@@ -495,16 +583,21 @@ export function analyze(input, { origin = 'text' } = {}) {
 
     // Indicaciones: «(Repetir coro)», «*Solo piano», «Nota: …».
     const note = trimmed.match(/^\((.+)\)$/) || trimmed.match(/^\*\s*(.+)$/) || trimmed.match(/^(?:nota|note)\s*:\s*(.+)$/i);
-    if (note && !chordLine(trimmed)) {
+    if (note && !forced && !chordLine(trimmed)) {
+      setType(line, 'comment');
       out.push(`{c: ${note[1].trim()}}`);
       continue;
     }
 
-    const cl = chordLine(t, { ocr: Boolean(line.wconf) });
+    const cl = forced === 'chords' ? forceChordLine(t, Boolean(line.wconf)) : chordLine(t, { ocr: Boolean(line.wconf) });
     if (cl) {
+      setType(line, 'chords');
       const next = kept[i + 1];
       const nt = next && next.text.trim();
-      const nextIsLyric = nt && !chordLine(next.text) && !sectionHeader(next.text) && !/^\(.+\)$/.test(nt) && !CREDIT_RE.test(nt);
+      const nf = next && types[next.idx];
+      const nextIsLyric = nf
+        ? nf === 'lyrics'
+        : nt && !chordLine(next.text) && !isRhythmLine(next.text) && !sectionHeader(next.text) && !/^\(.+\)$/.test(nt) && !CREDIT_RE.test(nt);
       if (!nextIsLyric) {
         emitChordOnly(line, cl);
         if (/\t/.test(t)) flags.push({ line: out.length - 1, kind: 'position', msg: 'Esta línea de acordes usaba tabulaciones; revisa la separación.' });
@@ -540,6 +633,7 @@ export function analyze(input, { origin = 'text' } = {}) {
       if (collide) flags.push({ line: at, kind: 'position', msg: 'Dos acordes quedaron sobre la misma sílaba; revisa dónde va cada uno.' });
       if (/\t/.test(t) || /\t/.test(lyricRaw)) flags.push({ line: at, kind: 'position', msg: 'El original usaba tabulaciones para alinear; revisa la posición de los acordes.' });
       flagOcrChords(line, cl, at);
+      setType(next, 'lyrics');
       if (next.conf != null && next.conf < 60) flags.push({ line: at, kind: 'ocr', msg: 'Texto poco legible en el original; revisa la letra.' });
       i++;
       continue;
@@ -552,10 +646,10 @@ export function analyze(input, { origin = 'text' } = {}) {
   }
 
   if (approxPositions) flags.push({ line: -1, kind: 'position', msg: 'El documento usa una letra proporcional; la posición de los acordes puede variar una o dos letras.' });
-  return finish(meta, out.join('\n').replace(/\n{3,}/g, '\n\n').trim(), flags, titleGuessed);
+  return finish(meta, out.join('\n').replace(/\n{3,}/g, '\n\n').trim(), flags, titleGuessed, lineTypes);
 }
 
-function finish(meta, source, flags, titleGuessed) {
+function finish(meta, source, flags, titleGuessed, lineTypes = []) {
   // Títulos en MAYÚSCULAS se dejan en formato de oración («ALABARÉ» → «Alabaré»).
   if (meta.title && meta.title.length > 3 && meta.title === meta.title.toUpperCase() && /[A-ZÁÉÍÓÚÑ]{3}/.test(meta.title)) {
     const before = meta.title;
@@ -602,5 +696,6 @@ function finish(meta, source, flags, titleGuessed) {
     suggestedKey,
     titleGuessed,
     sectionTypes: sections.map((s) => sectionType(s)),
+    lineTypes,
   };
 }

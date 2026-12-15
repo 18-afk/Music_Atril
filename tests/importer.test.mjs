@@ -228,3 +228,40 @@ test('guardar: documentos como archivo original y cifrado con su origen', async 
   assert.equal((await lib.getFileMeta(ctx, file.id)).name, 'cancion.docx');
   assert.equal((await lib.getSong(ctx, song.id)).files[0].kind, 'document');
 });
+
+test('intro con ritmo: acordes con paréntesis, líneas «/ . .» y capo', () => {
+  const r = analyze(lines(readFileSync(new URL('./fixtures/aguas.txt', import.meta.url), 'utf8')));
+  assert.equal(r.title, 'Aguas de libertad');
+  assert.equal(r.capo, 4);
+  const src = r.source.split('\n');
+  assert.equal(src[0], '[Intro]');
+  assert.equal(src[5], 'C         Em7        Dm7 Em Fm F#  G (G#)'); // se conservan columnas y paréntesis
+  assert.equal(src[6], '/ .   . /  . . . . .  /  . . . . . / . . . . .');
+  const m = cp.parse(r.source);
+  const intro = m.sections[0].lines;
+  assert.deepEqual(intro.map((l) => l.kind), ['chords', 'rhythm', 'chords', 'rhythm', 'chords', 'rhythm']);
+  assert.ok(intro[4].aligned);
+  assert.deepEqual(intro[4].tokens.filter((t) => t.chord).map((t) => t.chord), ['C', 'Em7', 'Dm7', 'Em', 'Fm', 'F#', 'G', 'G#']);
+  assert.ok(r.lineTypes.includes('rhythm'));
+});
+
+test('la persona corrige el tipo de una línea y el cifrado se rehace', () => {
+  const doc = lines('Himno\nSanto Santo\nG    D   Em\nA ti la gloria\nCoro final');
+  const r1 = analyze(doc);
+  assert.equal(r1.title, 'Himno');
+  assert.equal(r1.lineTypes[1], 'lyrics');
+  // «Santo Santo» era el título real; «Coro final» es una sección; «Himno» se ignora.
+  const r2 = analyze(doc, { types: { 0: 'ignore', 1: 'title', 4: 'section' } });
+  assert.equal(r2.title, 'Santo Santo');
+  assert.equal(r2.source, '[G]A ti [D]la g[Em]loria\n\n[Coro final]\n');
+  // Forzar una línea de letra como acordes, y una de acordes como letra.
+  const r3 = analyze(lines('Canto\nLa Re Mi la\nhola'), { types: { 1: 'chords' } });
+  assert.match(r3.source, /\[La\]/);
+  const r4 = analyze(lines('Canto\nA E\nhola'), { types: { 1: 'lyrics' } });
+  assert.equal(r4.source, 'A E\nhola\n');
+});
+
+test('«Por …» solo es autor si parece un nombre', () => {
+  assert.equal(analyze(lines('Canto\nPor Marcos Witt\nG\nhola')).artist, 'Marcos Witt');
+  assert.equal(analyze(lines('Canto\nPor siempre te alabaré\nG\nhola')).artist, '');
+});

@@ -5,7 +5,7 @@ import * as lib from '../library/songs.js';
 import * as charts from '../chords/charts.js';
 import * as cp from '../chords/chordpro.js';
 import * as T from '../chords/theory.js';
-import { chartHTML, styleVars } from '../chords/render.js';
+import { chartHTML, styleVars, fitLines } from '../chords/render.js';
 import { DEFAULT_STYLE } from '../chords/charts.js';
 import { extract, IMPORT_ACCEPT, disposeOcr } from '../importer/extract.js';
 import { analyze } from '../importer/analyze.js';
@@ -49,7 +49,7 @@ export async function importerView(el, [query = ''], { ctx }) {
     );
     const input = $('#file-in', el);
     const drop = $('#drop', el);
-    input.onchange = () => input.files[0] && run(input.files[0], null);
+    input.onchange = () => input.files[0] && choose(input.files[0]);
     drop.addEventListener('dragover', (e) => {
       e.preventDefault();
       drop.classList.add('over');
@@ -59,8 +59,56 @@ export async function importerView(el, [query = ''], { ctx }) {
       e.preventDefault();
       drop.classList.remove('over');
       const f = e.dataTransfer.files[0];
-      if (f) run(f, null);
+      if (f) choose(f);
     });
+  };
+
+  // PDF o imagen: verlo tal cual en el atril, o convertirlo en canción editable.
+  const choose = (file) => {
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['pdf', 'png', 'jpg', 'jpeg', 'webp'].includes(ext)) return run(file, null);
+    const base = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+    mount(
+      el,
+      html`
+      <div class="page-head"><div><h1>¿Qué hacemos con este archivo?</h1><p class="ellipsis">${file.name}</p></div></div>
+      <div class="imp-choice">
+        <button class="card card-pad imp-opt" id="opt-convert">
+          ${ic('scan-text', 26)}<b>Convertir a canción editable</b>
+          <span class="muted small">Se lee el texto y los acordes, lo revisas y queda un cifrado que se puede transponer, con capo, cifrado latino o numérico y tamaño de letra.</span>
+          <span class="tag">Recomendado para cifrados y letras</span>
+        </button>
+        <form class="card card-pad imp-opt" id="opt-stand">
+          ${ic('book-open', 26)}<b>Ver tal cual en el atril</b>
+          <span class="muted small">Se guarda el ${ext === 'pdf' ? 'PDF' : 'archivo'} como está, para leerlo y anotarlo con el dedo o el Apple Pencil. No se puede transponer.</span>
+          <span class="tag">Mejor para partituras, escaneos o PDF en columnas</span>
+          <label class="field" style="width:100%;margin-top:6px"><span>Canción</span>
+            <input class="input" name="title" value="${base}" placeholder="Nombre de la canción"></label>
+          <button class="btn primary" style="width:100%">${ic('book-open', 16)}Guardar y abrir en el atril</button>
+        </form>
+      </div>
+      <button class="btn ghost" id="back" style="margin-top:14px">Elegir otro archivo</button>`
+    );
+    $('#back', el).onclick = pick;
+    $('#opt-convert', el).onclick = () => run(file, null);
+    $('#opt-stand', el).onsubmit = async (e) => {
+      e.preventDefault();
+      const title = e.target.elements.title.value.trim();
+      if (!title) return toast('Escribe el nombre de la canción.', 'error');
+      const btn = e.target.querySelector('button');
+      btn.disabled = true;
+      try {
+        const norm = lib.normalizeText(title).trim();
+        const same = (await lib.listSongs(ctx, {})).find((x) => lib.normalizeText(x.title).trim() === norm);
+        const song = same || (await lib.createSong(ctx, { title, timeSig: '' }));
+        const f = await lib.addFile(ctx, song.id, file);
+        toast(same ? `Agregado a «${song.title}»` : 'Canción creada');
+        go(`/atril/file:${f.id}`);
+      } catch (err) {
+        showError(err);
+        btn.disabled = false;
+      }
+    };
   };
 
   let cancelled = false;
@@ -92,8 +140,8 @@ export async function importerView(el, [query = ''], { ctx }) {
         },
       });
       if (cancelled) return;
-      const origin = ex.warnings.includes('proportional') ? 'docx-proportional' : ex.method === 'ocr' ? 'ocr' : ex.format;
-      const result = analyze(ex.lines, { origin });
+      ex.origin = ex.warnings.includes('proportional') ? 'docx-proportional' : ex.method === 'ocr' ? 'ocr' : ex.format;
+      const result = analyze(ex.lines, { origin: ex.origin });
       review(file, libFile, ex, result);
     } catch (e) {
       if (cancelled) return;
@@ -112,7 +160,8 @@ export async function importerView(el, [query = ''], { ctx }) {
   // ------------------------------------------------------------------
   // Revisión
 
-  const review = async (file, libFile, ex, r) => {
+  const review = async (file, libFile, ex, r, keep = null) => {
+    const types = keep?.types || {};
     const allSongs = await lib.listSongs(ctx, { sort: 'title' });
     const categories = ctx.church.categories || [];
     let source = r.source;
@@ -130,6 +179,12 @@ export async function importerView(el, [query = ''], { ctx }) {
       arrangementId: libFile?.arrangementId || '',
       arrName: 'Original',
     };
+    if (keep) {
+      // Al rehacer con tipos de línea corregidos se conserva lo que la persona ya escribió.
+      for (const k of ['category', 'instrument', 'target', 'songId', 'arrangementId', 'arrName']) state[k] = keep.state[k];
+      for (const k of ['title', 'artist', 'key', 'bpm', 'timeSig']) if (String(keep.state[k] ?? '') !== String(keep.prev[k] ?? '')) state[k] = keep.state[k];
+    }
+    let handEdited = false;
     let moving = null; // { cs, ce, chord } mientras se mueve un acorde
     // La vista previa usa el mismo cifrado que el documento (latino si así venía).
     const latinCount = r.chords.filter((c) => T.parseChord(c)?.latin).length;
@@ -173,12 +228,12 @@ export async function importerView(el, [query = ''], { ctx }) {
           <div class="imp-grid" id="dest"></div>
           <div class="faint small" id="dup"></div>
         </div>
-        ${r.capo ? html`<div class="small muted">El documento indica capo ${r.capo}; se añadió como indicación al inicio.</div>` : ''}
+        ${r.capo ? html`<div class="small muted">El documento indica capo ${r.capo}. Al ver el cifrado podrás cambiar entre «como se toca» y «como suena».</div>` : ''}
       </section>
 
       <div class="imp">
         <div class="imp-left">
-          <div class="tabs" style="margin-bottom:10px"><button data-ot="orig" class="on">Original</button><button data-ot="text">Texto leído</button></div>
+          <div class="tabs" style="margin-bottom:10px"><button data-ot="orig" class="on">Original</button><button data-ot="lines">Por línea</button><button data-ot="text">Texto leído</button></div>
           <div class="card imp-orig" id="orig"></div>
         </div>
         <div class="imp-right">
@@ -195,7 +250,7 @@ export async function importerView(el, [query = ''], { ctx }) {
       </div>`
     );
 
-    if (r.capo) source = `{c: Capo ${r.capo}}\n` + source;
+    if (r.capo && !/\{\s*capo\s*:/i.test(source)) source = `{capo: ${r.capo}}\n` + source;
     const ta = $('#src', el);
     ta.value = source;
     const preview = $('#preview', el);
@@ -204,6 +259,34 @@ export async function importerView(el, [query = ''], { ctx }) {
     const showOriginal = async (which) => {
       const box = $('#orig', el);
       $$('[data-ot]', el).forEach((b) => b.classList.toggle('on', b.dataset.ot === which));
+      if (which === 'lines') {
+        const TYPES = [['lyrics', 'Letra'], ['chords', 'Acordes'], ['rhythm', 'Ritmo'], ['section', 'Sección'], ['comment', 'Indicación'], ['title', 'Título'], ['meta', 'Datos'], ['ignore', 'Ignorar']];
+        mount(
+          box,
+          html`<div class="faint small" style="padding:10px 14px 4px">Así se leyó cada línea del archivo. Si alguna está mal, cambia su tipo y el cifrado se rehace.</div>
+          <ul class="imp-lines">${ex.lines.map((l, i) =>
+            l.text.trim()
+              ? html`<li class="t-${types[i] || r.lineTypes[i]}${types[i] ? ' forced' : ''}"><select data-lt="${i}" aria-label="Tipo de línea">${TYPES.map(
+                  ([v, n]) => html`<option value="${v}" ${(types[i] || r.lineTypes[i]) === v ? 'selected' : ''}>${n}</option>`
+                )}</select><code>${l.text}</code></li>`
+              : ''
+          )}</ul>`
+        );
+        $$('[data-lt]', box).forEach(
+          (sel) =>
+            (sel.onchange = async () => {
+              if (handEdited && !(await confirmDialog('Rehacer el cifrado', 'Se vuelve a armar el cifrado con los tipos de línea corregidos. Los cambios que hiciste a mano en el cifrado se pierden.', 'Rehacer'))) {
+                sel.value = types[sel.dataset.lt] || r.lineTypes[sel.dataset.lt];
+                return;
+              }
+              const nt = { ...types, [sel.dataset.lt]: sel.value };
+              const scroll = box.scrollTop;
+              const r2 = analyze(ex.lines, { origin: ex.origin, types: nt });
+              await review(file, libFile, ex, r2, { types: nt, state, prev: r, tab: 'lines', scroll });
+            })
+        );
+        return;
+      }
       if (which === 'text') {
         const body = ex.lines.map((l) => (l.conf != null && l.conf < 60 ? `<mark title="Poco legible">${escapeHtml(l.text) || ' '}</mark>` : escapeHtml(l.text))).join('\n');
         mount(box, html`${ex.method !== 'texto' ? html`<div class="faint small" style="padding:10px 14px 0">Lo resaltado se leyó con poca claridad.</div>` : ''}<pre class="imp-raw">${raw(body)}</pre>`);
@@ -246,7 +329,7 @@ export async function importerView(el, [query = ''], { ctx }) {
       }
     };
     $$('[data-ot]', el).forEach((b) => (b.onclick = () => showOriginal(b.dataset.ot)));
-    showOriginal('orig');
+    showOriginal(keep?.tab || 'orig').then(() => keep?.scroll && $('#orig', el) && ($('#orig', el).scrollTop = keep.scroll));
 
     // ----- Datos y destino
     const renderDest = async () => {
@@ -387,12 +470,14 @@ export async function importerView(el, [query = ''], { ctx }) {
       const model = cp.parse(source);
       preview.setAttribute('style', styleVars(DEFAULT_STYLE));
       preview.innerHTML = chartHTML(model, { key: state.key, notation, spelling: 'auto', editable: true });
+      fitLines(preview);
       preview.classList.toggle('moving', Boolean(moving));
     };
     const change = (next) => {
       source = next;
       if (ta.value !== next) ta.value = next;
       dirty = true;
+      handEdited = true;
       renderPreview();
     };
     ta.addEventListener('input', () => change(ta.value));

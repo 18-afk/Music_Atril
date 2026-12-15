@@ -198,3 +198,25 @@ test('permisos y aislamiento de cifrados', async () => {
   await lib.deleteSong(admin, song.id);
   assert.equal((await charts.listAll(admin)).length, 0, 'se borra con la canción');
 });
+
+test('líneas de ritmo, acordes con paréntesis y capo del documento', () => {
+  const src = '{c: Capo 4}\n[Intro]\nC    Em7   G (G#)\n/ . . / . . . /\n';
+  const m = cp.parse(src);
+  assert.equal(m.meta.capo, 4);
+  const [ch, rh] = m.sections.find((x) => x.label === 'Intro').lines;
+  assert.equal(ch.kind, 'chords');
+  assert.ok(ch.aligned);
+  assert.equal(rh.kind, 'rhythm');
+  assert.equal(cp.isChordLine('C Em7 Dm7 Em Fm F# G ('), true);
+  assert.equal(cp.isChordLine('Te alabo Señor'), false);
+  assert.equal(cp.isRhythmLine('/ . . / . . . .'), true);
+  assert.equal(cp.isRhythmLine('---'), false);
+  // Transponer conserva columnas, paréntesis y el ritmo
+  const up = cp.transposeSource(src, 2);
+  assert.match(up, /D    F#m7  A \(A#\)/);
+  assert.match(up, /\/ \. \. \/ \. \. \. \//);
+  const h = chartHTML(m, {});
+  assert.match(h, /cl-pre cl-chords-pre/);
+  assert.match(h, /cl-rhythm/);
+  assert.match(cp.toChordsOverLyrics(m), /C {4}Em7 {3}G \(G#\)\n\/ \. \./);
+});

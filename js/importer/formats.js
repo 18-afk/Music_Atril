@@ -246,10 +246,19 @@ export function docLines(bytes) {
 // ---------------------------------------------------------------------------
 // PDF: fragmentos de texto { str, x, y, w, h } → líneas con la x de cada letra.
 
-function buildLine(items) {
+function buildLine(items, left = null, colW = null) {
   items.sort((a, b) => a.x - b.x);
   let text = '';
   const xs = [];
+  // Sangría respecto al margen: conserva las columnas entre líneas (acordes sobre una línea de ritmo).
+  if (left != null && colW) {
+    const first = items.find((it) => it.str.trim());
+    const n = first ? Math.max(0, Math.round((first.x + (first.str.length - first.str.trimStart().length) * (first.w / (first.str.length || 1)) - left) / colW)) : 0;
+    for (let k = 0; k < n; k++) {
+      text += ' ';
+      xs.push(left + k * colW);
+    }
+  }
   let prevEnd = null;
   let cw = null;
   for (const it of items) {
@@ -319,7 +328,13 @@ export function pdfPageLines(items, pageWidth) {
       if (right >= rows.length * 0.25 && both >= 3) gutter = gx;
     }
   }
-  const toLines = (rs) => rs.map((r) => buildLine(r.items)).filter((l) => l.text.trim());
+  const toLines = (rs) => {
+    const all = rs.flatMap((r) => r.items);
+    const left = Math.min(...all.map((i) => i.x));
+    const ws = all.filter((i) => i.str.trim().length >= 2).map((i) => i.w / i.str.length).sort((a, b) => a - b);
+    const colW = ws[Math.floor(ws.length / 2)] || 6;
+    return rs.map((r) => buildLine(r.items, left, colW)).filter((l) => l.text.trim());
+  };
   if (gutter == null) return withBlanks(rows, toLines(rows));
   const left = rows.map((r) => ({ ...r, items: r.items.filter((i) => i.x < gutter) })).filter((r) => r.items.length);
   const right = rows.map((r) => ({ ...r, items: r.items.filter((i) => i.x >= gutter) })).filter((r) => r.items.length);
@@ -368,11 +383,17 @@ export function ocrLines(words) {
     return g[Math.floor(g.length / 2)] || hs[Math.floor(hs.length / 2)] * 1.5 || 20;
   })();
   const out = [];
+  const left = Math.min(...ws.map((w) => w.x0));
   rows.forEach((r, ri) => {
     if (ri > 0 && r.cy - rows[ri - 1].cy > typicalGap * 1.7) out.push({ text: '' });
     r.words.sort((a, b) => a.x0 - b.x0);
     let text = '';
     const xs = [];
+    const indent = Math.max(0, Math.round((r.words[0].x0 - left) / cw));
+    for (let k = 0; k < indent; k++) {
+      text += ' ';
+      xs.push(left + k * cw);
+    }
     const wconf = [];
     let confSum = 0;
     let confN = 0;

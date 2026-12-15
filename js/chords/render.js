@@ -20,7 +20,27 @@ export function chartHTML(model, opts = {}) {
     for (const l of s.lines) {
       if (l.kind === 'blank') out += '<div class="cl-gap"></div>';
       else if (l.kind === 'comment') out += `<div class="cmt">${esc(l.text)}</div>`;
-      else if (l.kind === 'chords') {
+      else if (l.kind === 'rhythm') {
+        if (!showChords) continue;
+        out += `<div class="cl cl-pre cl-rhythm">${esc(l.text.replace(/\s+$/, ''))}</div>`;
+      } else if (l.kind === 'chords' && l.aligned) {
+        if (!showChords) continue;
+        // Columnas exactas (monoespaciado), para que coincidan con la línea de ritmo.
+        let col = 0;
+        out += '<div class="cl cl-pre cl-chords-pre">';
+        for (const t of l.tokens) {
+          const label = t.chord ? t.text.replace(t.chord, fmt(t.chord)) : t.text;
+          const at = Math.max(t.col, col ? col + 1 : 0);
+          out += ' '.repeat(at - col);
+          out += t.chord
+            ? editable
+              ? `<b class="ch" data-cs="${t.start}" data-ce="${t.start + t.text.length}" data-chord="${esc(t.chord)}" data-line="1">${esc(label)}</b>`
+              : `<b class="ch">${esc(label)}</b>`
+            : `<span class="bar">${esc(label)}</span>`;
+          col = at + label.length;
+        }
+        out += '</div>';
+      } else if (l.kind === 'chords') {
         if (!showChords) continue;
         out += '<div class="cl cl-chords">';
         for (const t of l.tokens) {
@@ -90,4 +110,30 @@ export function styleVars(style) {
     mono: "'SF Mono', ui-monospace, Menlo, Consolas, monospace",
   };
   return `--cfont:${fonts[style.font] || fonts.sans};--csize:${style.size}px;--cchord:${style.chordColor};--csec:${style.sectionColor};--ccols:${style.columns}`;
+}
+
+/**
+ * Ajusta las líneas de columnas fijas (acordes + ritmo) que no caben a lo ancho:
+ * se reduce solo esa línea (hasta 55 %) en lugar de cortarla o salirse de la pantalla.
+ */
+export function fitLines(root) {
+  if (!root) return;
+  const lines = root.querySelectorAll('.cl-pre');
+  for (const l of lines) l.style.fontSize = '';
+  for (const l of lines) {
+    const w = l.clientWidth;
+    let k = 1;
+    for (let i = 0; i < 4 && w && l.scrollWidth > w + 1 && k > 0.55; i++) {
+      k = Math.max(0.55, k * (w / l.scrollWidth) * 0.97);
+      l.style.fontSize = `${(0.9 * k).toFixed(3)}em`; // 0.9em es el tamaño base de .cl-pre
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  let t;
+  window.addEventListener('resize', () => {
+    clearTimeout(t);
+    t = setTimeout(() => document.querySelectorAll('.chart').forEach(fitLines), 120);
+  });
 }
